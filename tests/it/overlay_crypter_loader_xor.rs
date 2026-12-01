@@ -1,5 +1,5 @@
 //! Real-world test for a Linux overlay crypter stub (see
-//! `testdata/xor/overlay_crypter_loader_xor.md`).
+//! `elf/overlay_crypter_loader_xor.md` in the corpus).
 //!
 //! The loader hides `/proc/self/exe`, `/proc/self/fd/` and its temp-file
 //! prefixes as NUL-terminated strings under single-byte XOR key `0x26`. The
@@ -20,10 +20,9 @@ const ENCODED: &[(u64, &str)] = &[
 
 #[test]
 fn decodes_loader_paths_with_unhinted_key() {
-    let data = std::fs::read(crate::common::path(
-        "testdata/xor/overlay_crypter_loader_xor",
-    ))
-    .expect("Failed to read overlay crypter loader sample");
+    let Some(data) = crate::common::sample("elf/overlay_crypter_loader_xor") else {
+        return;
+    };
     // Automatic XOR detection, no key hint (`with_xor(None)`).
     let extracted =
         extract_strings_with_options(&data, &ExtractOptions::new(4).with_xor(stng::XorMode::Auto));

@@ -128,7 +128,9 @@ fn drops_key_artifacts_from_nul_runs() {
 #[test]
 fn keeps_brew_agent_xor_strings_disjoint() {
     // Test that the actual brew_agent malware doesn't produce overlaps
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
     let opts = ExtractOptions::new(10)

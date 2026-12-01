@@ -5,16 +5,17 @@ use stng::{ExtractOptions, StringKind, StringMethod};
 const BREW_AGENT_KEY: &[u8] = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
 /// Load the test fixture (sanitized region from brew_agent)
-fn load_test_fixture() -> Vec<u8> {
-    let path = crate::common::path("testdata/xor/brew_agent_xor_region.bin");
-    std::fs::read(path).expect("Failed to load test fixture")
+fn load_test_fixture() -> Option<Vec<u8>> {
+    crate::common::sample("fragments/brew_agent_xor_region.bin")
 }
 
 #[test]
 fn finds_both_muted_volume_commands() {
     // The malware has both "muted true" and "muted false" commands
     // These should both be extracted without overlap issues
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -64,7 +65,9 @@ fn finds_both_muted_volume_commands() {
 #[test]
 fn ends_volume_commands_without_garbage() {
     // Null termination should prevent garbage suffixes like "truegtZh"
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -94,7 +97,9 @@ fn ends_volume_commands_without_garbage() {
 #[test]
 fn keeps_xor_byte_ranges_disjoint() {
     // No two XOR strings should decode the same bytes differently
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -134,7 +139,9 @@ fn keeps_xor_byte_ranges_disjoint() {
 #[test]
 fn finds_wallet_telegram_and_osascript() {
     // Should find key malware IOCs from the DPRK sample
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -168,7 +175,9 @@ fn finds_wallet_telegram_and_osascript() {
 #[test]
 fn classifies_volume_commands_as_shell_or_applescript() {
     // XOR strings should be properly classified
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -198,7 +207,9 @@ fn classifies_volume_commands_as_shell_or_applescript() {
 fn stops_volume_commands_at_nul() {
     // Test that we correctly handle null termination using real data
     // In the test fixture, strings should end at nulls
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -232,7 +243,9 @@ fn stops_volume_commands_at_nul() {
 fn decodes_strings_starting_with_key_first_byte() {
     // Test that we can find strings starting with 'f' (key[0])
     // In the real data, check if we have any strings starting with 'f'
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -261,7 +274,9 @@ fn decodes_strings_starting_with_key_first_byte() {
 
 #[test]
 fn finds_a_plausible_number_of_xor_strings() {
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -284,7 +299,9 @@ fn finds_a_plausible_number_of_xor_strings() {
 #[test]
 fn respects_xor_min_length() {
     // Should respect minimum length parameter for XOR extraction
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let min_len = 25;
     let opts = ExtractOptions::new(4) // General min length
@@ -320,7 +337,9 @@ fn respects_xor_min_length() {
 #[test]
 fn decodes_c2_url_with_garbage_filter() {
     // The C2 URL is at offset 0x11b0 and 0x29797 in the fixture
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))
@@ -343,10 +362,9 @@ fn decodes_c2_url_with_garbage_filter() {
 }
 #[test]
 fn decodes_c2_url_with_default_options() {
-    let data = std::fs::read(crate::common::path(
-        "testdata/xor/brew_agent_xor_region.bin",
-    ))
-    .expect("Failed to read fixture");
+    let Some(data) = crate::common::sample("fragments/brew_agent_xor_region.bin") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
     let opts = ExtractOptions::new(10).with_xor(stng::XorMode::Key(key.to_vec()));
@@ -372,7 +390,9 @@ fn decodes_c2_url_with_default_options() {
 fn finds_every_brew_agent_ioc_category() {
     // Comprehensive test for HomaBrew malware (brew_agent)
     // Ensures all critical IOCs are extracted without loss
-    let data = load_test_fixture();
+    let Some(data) = load_test_fixture() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(10)
         .with_xor(stng::XorMode::Key(BREW_AGENT_KEY.to_vec()))

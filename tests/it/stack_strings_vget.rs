@@ -2,7 +2,9 @@ use stng::{ExtractOptions, StringKind};
 
 #[test]
 fn assembles_cpu_vendor_and_proc_stack_strings() {
-    let sample_path = crate::common::path("testdata/malware/vget_sample");
+    let Some(sample_path) = crate::common::sample_path("elf/vget_sample") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read malware sample");
 

@@ -1,10 +1,10 @@
 use super::*;
 use goblin::{Object, mach::Mach};
-static FILE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
-fn code() -> (Code<'static>, u64, u64) {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+fn specimen() -> Option<&'static [u8]> {
+    crate::test_sample("macho/rust_heap_xor_installer_universal.macho")
+}
+fn code(file: &'static [u8]) -> (Code<'static>, u64, u64) {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     let arch = fat
@@ -13,7 +13,7 @@ fn code() -> (Code<'static>, u64, u64) {
         .find(|a| a.cputype == goblin::mach::constants::cputype::CPU_TYPE_ARM64)
         .unwrap();
     let Object::Mach(Mach::Binary(m)) =
-        Object::parse(&FILE[arch.offset as usize..(arch.offset + arch.size) as usize]).unwrap()
+        Object::parse(&file[arch.offset as usize..(arch.offset + arch.size) as usize]).unwrap()
     else {
         panic!("arm")
     };
@@ -36,7 +36,8 @@ fn code() -> (Code<'static>, u64, u64) {
 const PROMPT: &str = "display dialog \"The current version of the app is not fully compatible with your version of MacOS.\n\nFor the app to work correctly please, enter password of your system.\" with title \"Application Error\" default answer \"\" with icon caution buttons {\"Continue\"} default button \"Continue\" with hidden answer";
 #[test]
 fn independently_reconstructed_prompt_and_spans_match() {
-    let (code, offset, slice) = code();
+    let Some(file) = specimen() else { return };
+    let (code, offset, slice) = code(file);
     let start = code.at(0x100028fa0).unwrap();
     let (value, len) = decode(&code, start, 4).unwrap();
     assert_eq!(value, PROMPT);
@@ -49,7 +50,8 @@ fn independently_reconstructed_prompt_and_spans_match() {
 }
 #[test]
 fn required_main_and_helper_instructions_reject_mutation() {
-    let (original, _, _) = code();
+    let Some(file) = specimen() else { return };
+    let (original, _, _) = code(file);
     let start = original.at(0x100028fa0).unwrap();
     let mut bytes = original.bytes.to_vec();
     let mut positions: Vec<_> = (start..start + 1468).step_by(4).collect();
@@ -84,7 +86,8 @@ fn required_main_and_helper_instructions_reject_mutation() {
 }
 #[test]
 fn array_loop_and_helper_semantic_mismatches_reject() {
-    let (original, _, _) = code();
+    let Some(file) = specimen() else { return };
+    let (original, _, _) = code(file);
     let start = original.at(0x100028fa0).unwrap();
     let mut bytes = original.bytes.to_vec();
     for (addr, w) in [
@@ -121,7 +124,8 @@ fn array_loop_and_helper_semantic_mismatches_reject() {
 }
 #[test]
 fn malformed_text_truncation_alignment_and_limits_reject() {
-    let (original, offset, slice) = code();
+    let Some(file) = specimen() else { return };
+    let (original, offset, slice) = code(file);
     let start = original.at(0x100028fa0).unwrap();
     let mut bytes = original.bytes.to_vec();
     let at = original.at(0x100029268).unwrap();
@@ -167,7 +171,8 @@ fn malformed_text_truncation_alignment_and_limits_reject() {
 }
 #[test]
 fn allocation_prefix_attempt_budget_includes_invalid_candidates() {
-    let (original, offset, slice) = code();
+    let Some(file) = specimen() else { return };
+    let (original, offset, slice) = code(file);
     let mut bytes = original.bytes.to_vec();
     for i in 0..MAX_CANDIDATES {
         let pos = i * 12;
@@ -182,7 +187,8 @@ fn allocation_prefix_attempt_budget_includes_invalid_candidates() {
 }
 #[test]
 fn public_arm_only_pipeline_recovers_prompt_and_benign_control_stays_clean() {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+    let Some(file) = specimen() else { return };
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     let arch = fat
@@ -190,7 +196,7 @@ fn public_arm_only_pipeline_recovers_prompt_and_benign_control_stays_clean() {
         .map(Result::unwrap)
         .find(|a| a.cputype == goblin::mach::constants::cputype::CPU_TYPE_ARM64)
         .unwrap();
-    let bytes = &FILE[arch.offset as usize..(arch.offset + arch.size) as usize];
+    let bytes = &file[arch.offset as usize..(arch.offset + arch.size) as usize];
     let opts = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
@@ -208,7 +214,8 @@ fn public_arm_only_pipeline_recovers_prompt_and_benign_control_stays_clean() {
 }
 #[test]
 fn changed_key_bytes_and_preserved_register_assignments_still_decode() {
-    let (original, _, _) = code();
+    let Some(file) = specimen() else { return };
+    let (original, _, _) = code(file);
     let start = original.at(0x100028fa0).unwrap();
     let mut bytes = original.bytes.to_vec();
     let mut edit = |addr: u64, mask: u32, value: u32| {
@@ -327,7 +334,8 @@ fn exact_array_and_initialization_work_limits_are_supported() {
 }
 #[test]
 fn byte_registers_must_survive_argument_setup_calls_and_return() {
-    let (original, _, _) = code();
+    let Some(file) = specimen() else { return };
+    let (original, _, _) = code(file);
     let start = original.at(0x100028fa0).unwrap();
     for bad in [0u32, 1, 2, 3, 30, 31] {
         let mut bytes = original.bytes.to_vec();

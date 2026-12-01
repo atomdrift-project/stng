@@ -11,15 +11,17 @@ use stng::{
 };
 
 /// A universal C program that links libSystem dynamically.
-fn macho_binary_path() -> &'static str {
-    crate::common::path("testdata/macho/charge0x_installer_universal.macho")
+fn macho_binary() -> Option<Vec<u8>> {
+    crate::common::sample("macho/charge0x_installer_universal.macho")
 }
 
 // ── Mach-O imports ──────────────────────────────────────────────────────────
 
 #[test]
 fn finds_macho_libsystem_imports() {
-    let data = std::fs::read(macho_binary_path()).expect("read Mach-O fixture");
+    let Some(data) = macho_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
     for name in ["_system", "_strlen", "_memcpy", "dyld_stub_binder"] {
@@ -35,7 +37,9 @@ fn finds_macho_libsystem_imports() {
 
 #[test]
 fn tags_exactly_the_undefined_symbols_as_imports() {
-    let data = std::fs::read(macho_binary_path()).expect("read Mach-O fixture");
+    let Some(data) = macho_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
     let imports: BTreeSet<&str> = strings
@@ -68,7 +72,9 @@ fn tags_exactly_the_undefined_symbols_as_imports() {
 fn keeps_raw_scan_hit_when_retagging_import() {
     // An import the raw scan already found in the string table gets its kind
     // upgraded to Import but keeps its method and its offset.
-    let data = std::fs::read(macho_binary_path()).expect("read Mach-O fixture");
+    let Some(data) = macho_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
     let system = strings
@@ -83,7 +89,9 @@ fn keeps_raw_scan_hit_when_retagging_import() {
 
 #[test]
 fn tags_defined_externals_as_exports() {
-    let data = std::fs::read(macho_binary_path()).expect("read Mach-O fixture");
+    let Some(data) = macho_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
     let exports: BTreeSet<&str> = strings

@@ -8,11 +8,8 @@ use goblin::{
     },
 };
 use sha2::{Digest, Sha256};
-use std::sync::LazyLock;
 use stng::{ExtractOptions, StringMethod, extract_macho_lcg_xor, extract_strings_with_options};
 
-static FILE: LazyLock<Vec<u8>> =
-    LazyLock::new(|| crate::common::bytes("testdata/macho/charge0x_installer_universal.macho"));
 const HASH: &str = "a2499abd63ef02c20ef6f558e2699bab2beeb5bdbef9677726b83fa4b21c0acc";
 
 fn thin(bytes: &[u8], cpu: u32) -> (Vec<u8>, usize) {
@@ -40,12 +37,15 @@ fn direct(bytes: &[u8], cpu: u32) -> Vec<stng::ExtractedString> {
 
 #[test]
 fn both_slices_decode_the_same_command_and_keep_file_offsets() {
+    let Some(file) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     assert_eq!(
-        crate::common::hex(&Sha256::digest(FILE.as_slice())),
+        crate::common::hex(&Sha256::digest(file.as_slice())),
         "8202c3887b75b107f76385fe36e7949860b7931cebd2c65899649556c37e30bc"
     );
     for (cpu, offset) in [(CPU_TYPE_X86_64, 0x4c90), (CPU_TYPE_ARM64, 0x14de0)] {
-        let found = direct(&FILE, cpu);
+        let found = direct(&file, cpu);
         assert_eq!(found.len(), 1);
         assert_eq!(
             crate::common::hex(&Sha256::digest(found[0].value.as_bytes())),
@@ -63,7 +63,7 @@ fn both_slices_decode_the_same_command_and_keep_file_offsets() {
     let options = ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
-    let all = extract_strings_with_options(&FILE, &options);
+    let all = extract_strings_with_options(&file, &options);
     for offset in [0x4c90, 0x14de0] {
         let found: Vec<_> = all
             .iter()
@@ -83,8 +83,11 @@ fn both_slices_decode_the_same_command_and_keep_file_offsets() {
 
 #[test]
 fn rejects_mutated_seed_clock_and_encoded_command_prefix() {
+    let Some(file) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     for cpu in [CPU_TYPE_X86_64, CPU_TYPE_ARM64] {
-        let (_, base) = thin(&FILE, cpu);
+        let (_, base) = thin(&file, cpu);
         let const_offset = if cpu == CPU_TYPE_X86_64 {
             0x0c8c
         } else {
@@ -96,16 +99,16 @@ fn rejects_mutated_seed_clock_and_encoded_command_prefix() {
             0x9eb8
         };
 
-        let mut changed = FILE.to_vec();
+        let mut changed = file.to_vec();
         changed[base + const_offset] ^= 1;
         assert!(direct(&changed, cpu).is_empty(), "seed mismatch accepted");
 
-        let mut changed = FILE.to_vec();
+        let mut changed = file.to_vec();
         changed[base + clock_offset] ^= 1;
         assert!(direct(&changed, cpu).is_empty(), "changed clock accepted");
 
         let multiplier_offset = if cpu == CPU_TYPE_X86_64 {
-            let slice = &FILE[base..];
+            let slice = &file[base..];
             let immediate = 0x3785u32.to_le_bytes();
             base + slice
                 .windows(4)
@@ -114,14 +117,14 @@ fn rejects_mutated_seed_clock_and_encoded_command_prefix() {
         } else {
             base + 0x924 // MOVZ W9, #0x3785 in the verified ARM64 slice.
         };
-        let mut changed = FILE.to_vec();
+        let mut changed = file.to_vec();
         changed[multiplier_offset] ^= 1 << 5;
         assert!(
             direct(&changed, cpu).is_empty(),
             "changed multiplier accepted"
         );
 
-        let mut changed = FILE.to_vec();
+        let mut changed = file.to_vec();
         changed[base + const_offset + 4] ^= 0x80;
         assert!(
             direct(&changed, cpu).is_empty(),

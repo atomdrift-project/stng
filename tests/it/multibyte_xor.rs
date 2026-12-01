@@ -89,7 +89,9 @@ fn decodes_multiline_string_whole() {
 #[test]
 fn decodes_brew_agent_targets() {
     // Test against real malware sample (DPRK brew_agent)
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     // Skip if sample doesn't exist (e.g., in CI)
 

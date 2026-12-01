@@ -1,7 +1,7 @@
 * text=auto
 *.gz binary
 
-# GitHub source archives leave out the live-malware corpus, and language
-# statistics ignore it.
+# GitHub source archives leave out the test fixtures, and language
+# statistics ignore them.
 testdata/** export-ignore
 testdata/** linguist-vendored

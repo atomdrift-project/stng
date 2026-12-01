@@ -1,10 +1,10 @@
 use super::*;
 use goblin::{Object, mach::Mach};
-static FILE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
-fn thin() -> &'static [u8] {
-    &FILE[8192..8192 + 4143304]
+fn specimen() -> Option<&'static [u8]> {
+    crate::test_sample("macho/rust_heap_xor_installer_universal.macho")
+}
+fn thin(file: &'static [u8]) -> &'static [u8] {
+    &file[8192..8192 + 4143304]
 }
 fn macho(bytes: &[u8]) -> MachO<'_> {
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
@@ -12,8 +12,8 @@ fn macho(bytes: &[u8]) -> MachO<'_> {
     };
     m
 }
-fn code() -> Region<'static> {
-    let m = macho(thin());
+fn code(file: &'static [u8]) -> Region<'static> {
+    let m = macho(thin(file));
     for seg in &m.segments {
         for (s, b) in seg.sections().unwrap() {
             if s.name().ok() == Some("__text") {
@@ -32,13 +32,14 @@ fn num(row: &serde_json::Value, key: &str) -> u64 {
 }
 #[test]
 fn every_reviewed_extension_id_and_key_helper_matches_independent_reconstruction() {
+    let Some(file) = specimen() else { return };
     let rows: Vec<serde_json::Value> = serde_json::from_slice(crate::test_fixture(
         "testdata/macho/rust_pointer_xor_expected.json",
     ))
     .unwrap();
     assert_eq!(rows.len(), 298);
-    let code = code();
-    let out = extract_macho(&macho(thin()), 8192, 4);
+    let code = code(file);
+    let out = extract_macho(&macho(thin(file)), 8192, 4);
     for row in rows {
         assert_eq!(
             fold_helper(
@@ -61,7 +62,8 @@ fn every_reviewed_extension_id_and_key_helper_matches_independent_reconstruction
 }
 #[test]
 fn all_three_padded_endpoints_and_fat_offsets_are_preserved() {
-    let m = macho(thin());
+    let Some(file) = specimen() else { return };
+    let m = macho(thin(file));
     let out = extract_macho(&m, 8192, 4);
     for (value, offset) in [
         ("https://cloudproxy.link/m/opened", 2853402),
@@ -95,7 +97,8 @@ fn setups(code: &Region<'_>) -> Vec<(u64, Setup)> {
 }
 #[test]
 fn required_setup_and_loop_instructions_reject_mutation_and_truncation() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     for (_, setup) in setups(&original)
         .into_iter()
         .filter(|(_, s)| read_loop(&original, s).is_some())
@@ -200,6 +203,7 @@ fn matching_consumer_length_requires_exact_argument_and_no_intervening_branch() 
 }
 #[test]
 fn region_bounds_and_unsupported_cpu_reject() {
+    let Some(file) = specimen() else { return };
     let region = Region {
         addr: 100,
         offset: 0,
@@ -210,13 +214,13 @@ fn region_bounds_and_unsupported_cpu_reject() {
     assert!(region.at(103, 2).is_none());
     assert!(region.at(100, usize::MAX).is_none());
     assert!(region.decoder(99, 4).is_none());
-    let mut b = thin().to_vec();
+    let mut b = thin(file).to_vec();
     b[4..8].copy_from_slice(&0x0100000cu32.to_le_bytes());
     assert!(extract_macho(&macho(&b), 0, 4).is_empty());
 }
 
-fn replace_code(new_code: &[u8], addr: u64) -> Vec<u8> {
-    let mut b = thin().to_vec();
+fn replace_code(file: &'static [u8], new_code: &[u8], addr: u64) -> Vec<u8> {
+    let mut b = thin(file).to_vec();
     let word = |b: &[u8], p| u32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as usize;
     let mut command = 32;
     for _ in 0..word(&b, 16) {
@@ -239,11 +243,19 @@ fn replace_code(new_code: &[u8], addr: u64) -> Vec<u8> {
 }
 #[test]
 fn code_and_candidate_limits_are_enforced_with_valid_later_candidates() {
-    let original = code();
-    assert!(!extract_macho(&macho(&replace_code(original.bytes, original.addr)), 0, 4).is_empty());
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    assert!(
+        !extract_macho(
+            &macho(&replace_code(file, original.bytes, original.addr)),
+            0,
+            4
+        )
+        .is_empty()
+    );
     let mut oversized = original.bytes.to_vec();
     oversized.resize(MAX_CODE + 1, 0);
-    assert!(extract_macho(&macho(&replace_code(&oversized, original.addr)), 0, 4).is_empty());
+    assert!(extract_macho(&macho(&replace_code(file, &oversized, original.addr)), 0, 4).is_empty());
     let mut crowded = SETUP.repeat(MAX_CANDIDATES);
     let prefix = crowded.len();
     crowded.extend_from_slice(original.bytes);
@@ -261,14 +273,15 @@ fn code_and_candidate_limits_are_enforced_with_valid_later_candidates() {
     let new = read_setup(&relocated, at).unwrap();
     assert_eq!(read_loop(&original, &old), read_loop(&relocated, &new));
     assert!(fold_helper(&relocated, new.helper, new.base, new.seed).is_some());
-    assert!(extract_macho(&macho(&replace_code(&crowded, addr)), 0, 4).is_empty());
+    assert!(extract_macho(&macho(&replace_code(file, &crowded, addr)), 0, 4).is_empty());
 }
 #[test]
 fn invalid_endpoint_bytes_do_not_suppress_other_valid_literals() {
-    let original = extract_macho(&macho(thin()), 0, 4);
+    let Some(file) = specimen() else { return };
+    let original = extract_macho(&macho(thin(file)), 0, 4);
     let offset = 2853509 - 8192;
     for new_plain in [0, 1, 0xff] {
-        let mut b = thin().to_vec();
+        let mut b = thin(file).to_vec();
         b[offset] ^= b'h' ^ new_plain;
         let out = extract_macho(&macho(&b), 0, 4);
         assert!(!out.iter().any(|s| s.data_offset == offset as u64));
@@ -282,9 +295,10 @@ fn invalid_endpoint_bytes_do_not_suppress_other_valid_literals() {
 /// renaming it leaves nothing to match.
 #[test]
 fn setup_scratch_register_is_free_and_slot_pointer_is_fixed() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let values = |bytes: &[u8]| -> Vec<String> {
-        let mut v: Vec<_> = extract_macho(&macho(&replace_code(bytes, original.addr)), 0, 4)
+        let mut v: Vec<_> = extract_macho(&macho(&replace_code(file, bytes, original.addr)), 0, 4)
             .into_iter()
             .map(|s| s.value)
             .collect();

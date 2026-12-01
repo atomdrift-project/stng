@@ -14,7 +14,9 @@ use stng::{ExtractOptions, StringKind, StringMethod, extract_strings_with_option
 /// signatures omit the plist.
 #[test]
 fn promotes_cdhashes_entry_to_code_signature_hash() {
-    let data = crate::common::bytes("testdata/xor/libffmpeg_3cx_x64_xor");
+    let Some(data) = crate::common::sample("macho/libffmpeg_3cx_x64_xor") else {
+        return;
+    };
     let strings = extract_strings_with_options(&data, &ExtractOptions::new(10));
 
     let hashes: Vec<_> = strings
@@ -49,7 +51,9 @@ fn promotes_cdhashes_entry_to_code_signature_hash() {
 
 #[test]
 fn extracts_one_entitlements_plist_per_slice() {
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = fs::read(sample_path).expect("Failed to read brew_agent");
     let opts = ExtractOptions::new(10);
@@ -247,7 +251,9 @@ fn finds_no_entitlements_in_ls() {
 
 #[test]
 fn points_entitlements_offset_at_xml_declaration() {
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = fs::read(sample_path).expect("Failed to read brew_agent");
     let opts = ExtractOptions::new(10);
@@ -284,7 +290,9 @@ fn points_entitlements_offset_at_xml_declaration() {
 fn fat_slice_entitlements_are_read_from_their_slice() {
     // The second-architecture code signature: its load command's offset is
     // relative to the slice, not the file.
-    let data = crate::common::bytes("testdata/malware/dynamichub/DynamicHub");
+    let Some(data) = crate::common::sample("macho/DynamicHub") else {
+        return;
+    };
     let strings = stng::extract_strings(&data, 4);
     let xml = strings
         .iter()
@@ -299,7 +307,9 @@ fn fat_slice_entitlements_are_read_from_their_slice() {
 fn signature_plists_other_than_entitlements_are_not_entitlements() {
     // A signed binary with no entitlements still embeds a CMS `cdhashes`
     // plist in its signature; only the entitlements slot counts.
-    let data = crate::common::bytes("testdata/macho/charge0x_installer_universal.macho");
+    let Some(data) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     let strings = stng::extract_strings(&data, 4);
     assert!(
         strings

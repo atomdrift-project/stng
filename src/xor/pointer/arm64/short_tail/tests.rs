@@ -1,8 +1,8 @@
-use super::super::tests::{arm_slice, code, num, rows};
+use super::super::tests::{arm_slice, code, num, rows, specimen};
 use super::*;
 use goblin::{Object, mach::Mach};
-fn constants() -> Vec<Region<'static>> {
-    let (bytes, _) = arm_slice();
+fn constants(file: &'static [u8]) -> Vec<Region<'static>> {
+    let (bytes, _) = arm_slice(file);
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("arm")
     };
@@ -20,9 +20,10 @@ fn constants() -> Vec<Region<'static>> {
 }
 #[test]
 fn original_68_names_match_independent_oracle() {
-    let code = code();
-    let constants = constants();
-    let (_, base) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
+    let constants = constants(file);
+    let (_, base) = arm_slice(file);
     let mut count = 0;
     for row in rows()
         .iter()
@@ -55,8 +56,9 @@ fn traces() -> Vec<serde_json::Value> {
 }
 #[test]
 fn exact_independent_main_spans_and_all_executed_instructions() {
-    let original = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
     let rows = rows();
     let mut bytes = original.bytes.to_vec();
     for trace in traces() {
@@ -94,8 +96,9 @@ fn exact_independent_main_spans_and_all_executed_instructions() {
 }
 #[test]
 fn rejects_incomplete_keys_bad_text_and_bad_addresses() {
-    let code = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
+    let constants = constants(file);
     let rows = rows();
     let row = &rows[8];
     let setup = super::super::setup(&code, num(row, "call")).unwrap();
@@ -112,7 +115,7 @@ fn rejects_incomplete_keys_bad_text_and_bad_addresses() {
         assert!(prefix(&code, &constants, start).is_none());
     }
     let key = num(row, "key");
-    let (bytes, _) = arm_slice();
+    let (bytes, _) = arm_slice(file);
     for bad in [0, 255] {
         let mut changed = bytes.to_vec();
         let at = (key - 0x100000000 + 9) as usize;
@@ -184,6 +187,7 @@ fn exact_instruction_budget_and_nested_call_limit() {
 }
 #[test]
 fn rejects_unknown_registers_wrong_merges_and_incomplete_output() {
+    let Some(file) = specimen() else { return };
     for (at, w) in [
         (64, 0xf9405bec),
         (65, 0xf9003be9),
@@ -200,8 +204,8 @@ fn rejects_unknown_registers_wrong_merges_and_incomplete_output() {
         synthetic(0, Some((68, 0x910083e0))).unwrap().0,
         b"123456789"
     );
-    let original = code();
-    let constants = constants();
+    let original = code(file);
+    let constants = constants(file);
     let row = &rows()[8];
     let setup = super::super::setup(&original, num(row, "call")).unwrap();
     let mut bytes = original.bytes.to_vec();
@@ -226,7 +230,8 @@ fn rejects_unknown_registers_wrong_merges_and_incomplete_output() {
 }
 #[test]
 fn public_arm_only_pipeline_and_changed_key_bytes() {
-    let (bytes, _) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let (bytes, _) = arm_slice(file);
     let options = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
@@ -238,8 +243,8 @@ fn public_arm_only_pipeline_and_changed_key_bytes() {
         assert!(out.iter().any(|s| s.value == row["text"].as_str().unwrap()
             && s.method == crate::StringMethod::XorDecode));
     }
-    let original = code();
-    let constants = constants();
+    let original = code(file);
+    let constants = constants(file);
     let row = &rows()[8];
     let setup = super::super::setup(&original, num(row, "call")).unwrap();
     let mut changed = bytes.to_vec();
@@ -258,9 +263,10 @@ fn public_arm_only_pipeline_and_changed_key_bytes() {
 }
 #[test]
 fn original_nine_small_names_and_public_pipeline() {
-    let code = code();
-    let constants = constants();
-    let (bytes, base) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
+    let constants = constants(file);
+    let (bytes, base) = arm_slice(file);
     let options = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
@@ -291,9 +297,10 @@ fn original_nine_small_names_and_public_pipeline() {
 }
 #[test]
 fn small_names_reject_bad_key_bytes_and_instruction_width_changes() {
-    let original = code();
-    let constants = constants();
-    let (bytes, _) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
+    let (bytes, _) = arm_slice(file);
     for row in rows()
         .iter()
         .filter(|r| (5..=7).contains(&r["length"].as_u64().unwrap()))

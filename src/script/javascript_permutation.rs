@@ -477,10 +477,11 @@ mod tests {
         assert_eq!(fingerprint(TABLE).unwrap().1.len(), 8);
         assert_eq!(fingerprint(DICT).unwrap().1.len(), 49);
     }
-    /// The malicious script, read at run time so no binary embeds it.
-    fn sample() -> &'static str {
-        std::str::from_utf8(crate::test_fixture("testdata/script/jso-permutation.js"))
-            .expect("UTF-8 script")
+    /// The malicious script, read at run time from the corpus so no binary
+    /// embeds it.
+    fn sample() -> Option<&'static str> {
+        let bytes = crate::test_sample("script/jso-permutation.js")?;
+        Some(std::str::from_utf8(bytes).expect("UTF-8 script"))
     }
     #[test]
     fn refuses_invalid_permutation_arithmetic() {
@@ -489,16 +490,16 @@ mod tests {
     }
     #[test]
     fn renamed_and_reformatted_codec_recovers() {
-        let s = sample()
-            .replace("ype", "decodeText")
-            .replace("}; for", "};\nfor");
+        let Some(s) = sample() else { return };
+        let s = s.replace("ype", "decodeText").replace("}; for", "};\nfor");
         let r = extract(&s);
         assert_eq!(r.len(), 1);
         assert!(r[0].decoded.contains("eth_getTransactionByHash"));
     }
     #[test]
     fn changed_loop_is_not_evaluated() {
-        let s = sample().replace("d[o] = d[h]", "d[o] = d[o]");
+        let Some(s) = sample() else { return };
+        let s = s.replace("d[o] = d[h]", "d[o] = d[o]");
         assert!(extract(&s).is_empty());
     }
     #[test]
@@ -526,7 +527,7 @@ mod tests {
 
     #[test]
     fn qa4_recovers_source_without_executing() {
-        let s = sample();
+        let Some(s) = sample() else { return };
         let r = extract(s);
         assert_eq!(r.len(), 1);
         assert!(r[0].decoded.contains("eth_getTransactionByHash"));

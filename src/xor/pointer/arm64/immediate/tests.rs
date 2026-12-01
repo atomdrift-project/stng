@@ -1,8 +1,8 @@
-use super::super::tests::{arm_slice, code, num, rows};
+use super::super::tests::{arm_slice, code, num, rows, specimen};
 use super::*;
 use goblin::{Object, mach::Mach};
-fn constants() -> Vec<Region<'static>> {
-    let (bytes, _) = arm_slice();
+fn constants(file: &'static [u8]) -> Vec<Region<'static>> {
+    let (bytes, _) = arm_slice(file);
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("arm")
     };
@@ -20,9 +20,10 @@ fn constants() -> Vec<Region<'static>> {
 }
 #[test]
 fn original_names_and_thin_fat_instruction_spans() {
-    let code = code();
-    let constants = constants();
-    let (_, base) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
+    let constants = constants(file);
+    let (_, base) = arm_slice(file);
     let mut count = 0;
     for row in rows().iter().filter(|r| r["length"] == 8) {
         let setup = super::super::setup(&code, num(row, "call")).unwrap();
@@ -42,8 +43,9 @@ fn original_names_and_thin_fat_instruction_spans() {
 }
 #[test]
 fn every_main_and_helper_instruction_is_required() {
-    let original = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
     let row = &rows()[0];
     let start = num(row, "call") + 4;
     let mut addresses: Vec<_> = (start..start + 48).step_by(4).collect();
@@ -65,8 +67,9 @@ fn every_main_and_helper_instruction_is_required() {
 }
 #[test]
 fn rejects_wrong_loop_flags_offsets_lengths_and_widths() {
-    let original = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
     let start = num(&rows()[0], "call") + 4;
     let init = branch_target(&original, start).unwrap();
     let body = branch_target(&original, start + 32).unwrap();
@@ -104,8 +107,9 @@ fn rejects_wrong_loop_flags_offsets_lengths_and_widths() {
 }
 #[test]
 fn missing_regions_bad_text_truncation_and_overflow_reject() {
-    let original = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
     let row = &rows()[0];
     let setup = super::super::setup(&original, num(row, "call")).unwrap();
     let start = setup.after;
@@ -131,7 +135,7 @@ fn missing_regions_bad_text_truncation_and_overflow_reject() {
     let encoded = read(&original, &constants, start).unwrap();
     let key = num(row, "key");
     for bad in [0, 0xff] {
-        let (bytes, _) = arm_slice();
+        let (bytes, _) = arm_slice(file);
         let mut altered = bytes.to_vec();
         altered[(key - 0x100000000) as usize] = encoded[0] ^ bad;
         let regions: Vec<_> = constants
@@ -146,8 +150,9 @@ fn missing_regions_bad_text_truncation_and_overflow_reject() {
 }
 #[test]
 fn changed_immediates_and_key_bytes_are_decoded_without_plaintext_assumptions() {
-    let original = code();
-    let constants = constants();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
+    let constants = constants(file);
     let row = &rows()[0];
     let setup = super::super::setup(&original, num(row, "call")).unwrap();
     let mut bytes = original.bytes.to_vec();
@@ -162,7 +167,7 @@ fn changed_immediates_and_key_bytes_are_decoded_without_plaintext_assumptions() 
         extract(&changed, &constants, &setup, 0, 4).unwrap().value,
         "Tsonlink"
     );
-    let (thin, _) = arm_slice();
+    let (thin, _) = arm_slice(file);
     let mut data = thin.to_vec();
     data[(num(row, "key") - 0x100000000) as usize + 1] ^= 1;
     let regions: Vec<_> = constants
@@ -179,7 +184,8 @@ fn changed_immediates_and_key_bytes_are_decoded_without_plaintext_assumptions() 
 }
 #[test]
 fn public_arm_only_pipeline_recovers_all_reviewed_qword_names() {
-    let (bytes, _) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let (bytes, _) = arm_slice(file);
     let options = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);

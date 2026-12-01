@@ -127,7 +127,9 @@ fn clean_pe_has_no_obfuscated_strings() {
 /// File paths like "library/alloc/src/raw_vec/mod.rs" are not base85 encoded.
 #[test]
 fn finds_at_most_one_base85_in_rust_binary() {
-    let sample_path = crate::common::path("testdata/malware/vget_sample");
+    let Some(sample_path) = crate::common::sample_path("elf/vget_sample") else {
+        return;
+    };
 
     let data = fs::read(sample_path).expect("Failed to read vget_sample");
 

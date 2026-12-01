@@ -4,7 +4,9 @@ use super::*;
 
 #[test]
 fn filter_never_grows_fat_macho_output() {
-    let data = crate::common::bytes("testdata/macho/charge0x_installer_universal.macho");
+    let Some(data) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     let opts_filtered = ExtractOptions::new(4).with_garbage_filter(true);
     let opts_unfiltered = ExtractOptions::new(4).with_garbage_filter(false);
 

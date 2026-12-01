@@ -1,7 +1,14 @@
-//! Test samples. Executables and malware live in git gzip-compressed, so no
-//! checkout carries them raw and no test binary embeds them. A sample is
-//! inflated on first use into `target/testdata/`, mirroring its path under the
-//! crate root, because some consumers (the CLI) need a real file.
+//! Test samples. Executables live in git gzip-compressed, so no checkout
+//! carries them raw and no test binary embeds them. Malware is not in this
+//! repository at all: it lives in the corpus, `$HOSTILE_CORPUS/stng/`, where
+//! `HOSTILE_CORPUS` defaults to the `hostile-corpus` checkout beside this one. A
+//! sample is inflated on first use into `target/testdata/`, mirroring its
+//! name, because some consumers (the CLI) need a real file.
+//!
+//! Samples are named by a path: `testdata/…` under the crate root, or
+//! `corpus/…` under the corpus. [`path`] and [`bytes`] take either and treat a
+//! missing sample as a broken test. Tests that need malware call [`sample`] or
+//! [`sample_path`] instead, which skip when the corpus is not checked out.
 #![allow(dead_code, clippy::panic, clippy::expect_used, clippy::unwrap_used)] // Each test crate uses a different subset.
 
 use flate2::read::GzDecoder;
@@ -11,13 +18,42 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-/// Absolute path of the sample at `rel` (relative to the crate root, without
-/// `.gz`), inflating it on first use. Plain files that were never compressed
-/// resolve to themselves. A missing sample panics: every fixture is tracked,
-/// so absence is a broken test, never a reason to skip.
+/// Prefix naming a sample in the corpus rather than under the crate root.
+const CORPUS: &str = "corpus/";
+
+/// stng's share of the corpus.
+fn corpus_root() -> PathBuf {
+    std::env::var_os("HOSTILE_CORPUS")
+        .map_or_else(|| Path::new(ROOT).join("../hostile-corpus"), PathBuf::from)
+        .join("stng")
+}
+
+/// Whether the corpus is checked out.
+pub(crate) fn corpus_present() -> bool {
+    corpus_root().is_dir()
+}
+
+/// Where the sample `rel` is stored, without any `.gz` suffix.
+fn source(rel: &str) -> PathBuf {
+    match rel.strip_prefix(CORPUS) {
+        Some(rest) => corpus_root().join(rest),
+        None => Path::new(ROOT).join(rel),
+    }
+}
+
+/// `path` with `.gz` appended.
+fn packed(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".gz");
+    name.into()
+}
+
+/// Absolute path of the sample `rel` (without `.gz`), inflating it on first
+/// use. Plain files that were never compressed resolve to themselves. A
+/// missing sample panics: absence is a broken test, never a reason to skip.
 pub(crate) fn path(rel: &str) -> &'static str {
-    let plain = Path::new(ROOT).join(rel);
-    let packed = Path::new(ROOT).join(format!("{rel}.gz"));
+    let plain = source(rel);
+    let packed = packed(&plain);
     let resolved = if packed.is_file() {
         inflate(
             rel,
@@ -30,6 +66,33 @@ pub(crate) fn path(rel: &str) -> &'static str {
         panic!("missing test fixture: {rel}");
     };
     Box::leak(resolved.to_string_lossy().into_owned().into_boxed_str())
+}
+
+/// Absolute path of the corpus sample `rel` (relative to stng's share of the
+/// corpus, without `.gz`), or `None`, with a note on stderr, when the corpus
+/// is not checked out and the calling test should skip.
+pub(crate) fn sample_path(rel: &str) -> Option<&'static str> {
+    corpus_has(rel).then(|| path(&format!("{CORPUS}{rel}")))
+}
+
+/// Contents of the corpus sample `rel`, or `None` as for [`sample_path`].
+pub(crate) fn sample(rel: &str) -> Option<Vec<u8>> {
+    corpus_has(rel).then(|| bytes(&format!("{CORPUS}{rel}")))
+}
+
+/// Whether the corpus holds `rel`; says which test skips when it does not.
+fn corpus_has(rel: &str) -> bool {
+    let plain = source(&format!("{CORPUS}{rel}"));
+    if plain.exists() || packed(&plain).is_file() {
+        return true;
+    }
+    let thread = std::thread::current();
+    let test = thread.name().unwrap_or("test");
+    eprintln!(
+        "skipping {test}: {} not found (set HOSTILE_CORPUS)",
+        plain.display()
+    );
+    false
 }
 
 /// Writes `contents` to a file private to this test process and returns its
@@ -53,9 +116,9 @@ pub(crate) fn scratch_dir() -> PathBuf {
     dir
 }
 
-/// Every sample under `testdata/`, relative to the crate root and without
-/// any `.gz` suffix, sorted. Provenance notes, expected-output files and the
-/// sources the samples were built from are not samples.
+/// Every sample under `testdata/` and, when it is checked out, the corpus,
+/// named as [`path`] takes them, sorted. Provenance notes, expected-output
+/// files and the sources the samples were built from are not samples.
 pub(crate) fn fixtures() -> Vec<String> {
     fn is_sample(rel: &str) -> bool {
         !(rel.ends_with(".md")
@@ -65,24 +128,33 @@ pub(crate) fn fixtures() -> Vec<String> {
             || rel.contains("/src/")
             || rel.contains("/build/"))
     }
-    fn walk(dir: &Path, out: &mut Vec<String>) {
-        for entry in std::fs::read_dir(dir).expect("read testdata") {
-            let path = entry.expect("testdata entry").path();
+    fn walk(root: &Path, prefix: &str, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).expect("read samples") {
+            let path = entry.expect("sample entry").path();
             if path.is_dir() {
-                walk(&path, out);
+                walk(root, prefix, &path, out);
             } else {
-                let rel = path.strip_prefix(ROOT).expect("under crate root");
+                let rel = path.strip_prefix(root).expect("under sample root");
                 // The manifest spells paths with `/` on every platform.
-                let rel = rel.to_str().expect("UTF-8 fixture path").replace('\\', "/");
-                let rel = rel.strip_suffix(".gz").unwrap_or(&rel);
-                if is_sample(rel) {
-                    out.push(rel.to_owned());
+                let rel = rel.to_str().expect("UTF-8 sample path").replace('\\', "/");
+                let rel = format!("{prefix}{}", rel.strip_suffix(".gz").unwrap_or(&rel));
+                if is_sample(&rel) {
+                    out.push(rel);
                 }
             }
         }
     }
     let mut out = Vec::new();
-    walk(&Path::new(ROOT).join("testdata"), &mut out);
+    walk(
+        Path::new(ROOT),
+        "",
+        &Path::new(ROOT).join("testdata"),
+        &mut out,
+    );
+    let corpus = corpus_root();
+    if corpus.is_dir() {
+        walk(&corpus, CORPUS, &corpus, &mut out);
+    }
     out.sort();
     out
 }
@@ -105,11 +177,12 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Contents of the sample at `rel`, inflated in memory.
+/// Contents of the sample `rel`, inflated in memory. Panics, as [`path`]
+/// does, when it is missing.
 pub(crate) fn bytes(rel: &str) -> Vec<u8> {
-    let packed = Path::new(ROOT).join(format!("{rel}.gz"));
+    let plain = source(rel);
+    let packed = packed(&plain);
     let Ok(file) = std::fs::File::open(&packed) else {
-        let plain = Path::new(ROOT).join(rel);
         return std::fs::read(&plain).unwrap_or_else(|e| panic!("{}: {e}", plain.display()));
     };
     let mut out = Vec::new();

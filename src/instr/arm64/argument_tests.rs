@@ -1,10 +1,8 @@
 use super::*;
 use goblin::{Object, mach::Mach};
-static SAMPLE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
-fn arm() -> (&'static [u8], u64) {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*SAMPLE).unwrap() else {
+fn arm() -> Option<(&'static [u8], u64)> {
+    let sample = crate::test_sample("macho/rust_heap_xor_installer_universal.macho")?;
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(sample).unwrap() else {
         panic!("fat")
     };
     let arch = fat
@@ -12,10 +10,10 @@ fn arm() -> (&'static [u8], u64) {
         .map(Result::unwrap)
         .find(|a| a.cputype == goblin::mach::constants::cputype::CPU_TYPE_ARM64)
         .unwrap();
-    (
-        &SAMPLE[arch.offset as usize..(arch.offset + arch.size) as usize],
+    Some((
+        &sample[arch.offset as usize..(arch.offset + arch.size) as usize],
         arch.offset.into(),
-    )
+    ))
 }
 fn extract(words: &[u32]) -> Vec<ExtractedString> {
     let bytes: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -76,7 +74,7 @@ fn branches_clobbers_unknown_gaps_and_bad_add_modes_reject() {
 }
 #[test]
 fn original_arm_sql_boundaries_and_public_pipeline() {
-    let (bytes, base) = arm();
+    let Some((bytes, base)) = arm() else { return };
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("arm")
     };

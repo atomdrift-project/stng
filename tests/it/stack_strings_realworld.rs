@@ -2,7 +2,9 @@ use stng::{ExtractOptions, StringKind};
 
 #[test]
 fn assembles_themeforestrat_c2_stack_strings() {
-    let sample_path = crate::common::path("testdata/malware/themeforestrat");
+    let Some(sample_path) = crate::common::sample_path("elf/themeforestrat") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read malware sample");
 

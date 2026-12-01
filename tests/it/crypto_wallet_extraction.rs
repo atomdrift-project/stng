@@ -3,7 +3,9 @@ use stng::{ExtractOptions, StringMethod};
 
 #[test]
 fn decodes_most_wallet_paths() {
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
     let opts = ExtractOptions::new(10)
@@ -68,7 +70,9 @@ fn decodes_most_wallet_paths() {
 fn decodes_at_least_ten_wallet_strings() {
     // Verify that strings containing "wallet" are properly detected
     // even without exact path matches
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
     let opts = ExtractOptions::new(10)
@@ -95,7 +99,9 @@ fn decodes_at_least_ten_wallet_strings() {
 #[test]
 fn decodes_each_coin_name() {
     // Test detection of other cryptocurrency-related terms
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
 
     let opts = ExtractOptions::new(10)

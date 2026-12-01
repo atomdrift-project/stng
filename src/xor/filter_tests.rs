@@ -91,7 +91,9 @@ fn brew_agent_open_command_is_whole() {
     // Bug: Currently finding "ep 3; rm -rf '%s" at 0x4b135 instead
 
     {
-        let data = crate::test_fixture("testdata/malware/brew_agent");
+        let Some(data) = crate::test_sample("macho/brew_agent") else {
+            return;
+        };
         let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
         let results = extract_custom_xor_strings(data, key, 10, false);
 

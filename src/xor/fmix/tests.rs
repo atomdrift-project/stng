@@ -5,8 +5,8 @@ use goblin::{
 };
 use std::collections::BTreeSet;
 
-fn fixture(name: &str) -> &'static [u8] {
-    crate::test_fixture(&format!("testdata/macho/{name}"))
+fn fixture(name: &str) -> Option<&'static [u8]> {
+    crate::test_sample(&format!("macho/{name}"))
 }
 
 /// Each slice of a universal Mach-O with its file offset.
@@ -115,7 +115,9 @@ fn gates_on_all_three_constants() {
 
 #[test]
 fn extracts_both_slices_of_the_sample() {
-    let data = fixture("fmix_xor_stealer_universal.macho");
+    let Some(data) = fixture("fmix_xor_stealer_universal.macho") else {
+        return;
+    };
     let out: Vec<_> = slices(data)
         .iter()
         .map(|(m, base)| (m.header.cputype, extract_macho(m, *base, 4)))
@@ -160,7 +162,9 @@ fn extracts_both_slices_of_the_sample() {
 
 #[test]
 fn ignores_binaries_without_the_mixer() {
-    let data = fixture("arm64_lcg_xor_universal.macho");
+    let Some(data) = fixture("arm64_lcg_xor_universal.macho") else {
+        return;
+    };
     for (m, base) in slices(data) {
         assert!(extract_macho(&m, base, 4).is_empty());
     }

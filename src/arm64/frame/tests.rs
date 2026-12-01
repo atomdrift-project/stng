@@ -148,7 +148,9 @@ fn exact_bounds_and_cache_independent_work_limits() {
 #[test]
 fn original_conversion_and_append_frame_pairs() {
     use goblin::{Object, mach::Mach};
-    let file = crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho");
+    let Some(file) = crate::test_sample("macho/rust_heap_xor_installer_universal.macho") else {
+        return;
+    };
     let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };

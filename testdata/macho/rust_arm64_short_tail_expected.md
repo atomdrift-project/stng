@@ -1,6 +1,7 @@
 # ARM64 short-tail instruction oracle
 
-Retained specimen: `rust_heap_xor_installer_universal.macho`.
+Retained specimen: `rust_heap_xor_installer_universal.macho`, in the corpus
+(`$HOSTILE_CORPUS/stng/macho/`; see `../README.md`).
 Universal SHA-256: `78371a85a51dee581823243272525e119ce88255e2ad75bc5980870681999970`.
 ARM slice SHA-256: `51563b6cc5f7799124391a0d1884692d66b1fb39b44289977e99527abf16589a`.
 

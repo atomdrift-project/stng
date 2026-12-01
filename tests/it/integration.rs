@@ -235,7 +235,10 @@ fn keeps_eight_char_hex_runs() {
 /// payload to reach a rule.
 #[test]
 fn npm_charcode_rot_packer_exposes_aes_staging() {
-    let src = crate::common::bytes("testdata/script/npm-charcode-rot-packer.js").leak();
+    let Some(src) = crate::common::sample("script/npm-charcode-rot-packer.js") else {
+        return;
+    };
+    let src = src.leak();
     let results = stng::script::deobfuscate_script(src);
     let decoded: String = results.iter().map(|r| r.decoded.as_str()).collect();
 

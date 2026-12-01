@@ -8,18 +8,17 @@
 
 use stng::{ExtractOptions, StringKind, extract_strings_with_options};
 
-static FIXTURE: std::sync::LazyLock<&str> =
-    std::sync::LazyLock::new(|| crate::common::path("testdata/malware/sorry_ransomware.exe"));
-
-fn extract(caller_provides_symbols: bool) -> Vec<stng::ExtractedString> {
-    let data = std::fs::read(*FIXTURE).expect("read PE fixture");
+fn extract(caller_provides_symbols: bool) -> Option<Vec<stng::ExtractedString>> {
+    let data = crate::common::sample("pe/sorry_ransomware.exe")?;
     let opts = ExtractOptions::new(4).with_caller_provides_symbols(caller_provides_symbols);
-    extract_strings_with_options(&data, &opts)
+    Some(extract_strings_with_options(&data, &opts))
 }
 
 #[test]
 fn pe_imports_recovered_and_typed() {
-    let strings = extract(false);
+    let Some(strings) = extract(false) else {
+        return;
+    };
     let import = |needle: &str| {
         strings
             .iter()
@@ -40,8 +39,12 @@ fn caller_provides_symbols_suppresses_pe_imports() {
     // it: no string is typed as an import. The hint/name table's bytes still
     // sit in `.rdata`, so the raw scan may report the same text untyped, as it
     // does for any PE.
-    let with = extract(false);
-    let without = extract(true);
+    let Some(with) = extract(false) else {
+        return;
+    };
+    let Some(without) = extract(true) else {
+        return;
+    };
     let import = |v: &[stng::ExtractedString], n: &str| {
         v.iter()
             .any(|s| s.value == n && s.kind == Some(StringKind::Import))

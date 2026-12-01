@@ -690,7 +690,9 @@ mod tests {
 
     #[test]
     fn expands_chcp_remap_sample_into_hidden_python_launch() {
-        let src = crate::test_fixture("testdata/script/batch-remap-sample.unknown");
+        let Some(src) = crate::test_sample("script/batch-remap-sample.unknown") else {
+            return;
+        };
         let out = expand_batch_variables(src)
             .map(|r| r.decoded)
             .unwrap_or_default();
@@ -707,16 +709,13 @@ mod tests {
 
     #[test]
     fn decodes_cp708_hidden_download_and_invoke_samples() {
-        for (src, ip) in [
-            (
-                crate::test_fixture("testdata/script/batch-cp708-powershell-dropper-db9.bat"),
-                "20.91.202.137",
-            ),
-            (
-                crate::test_fixture("testdata/script/batch-cp708-powershell-dropper-e289.bat"),
-                "20.91.206.86",
-            ),
+        for (name, ip) in [
+            ("batch-cp708-powershell-dropper-db9.bat", "20.91.202.137"),
+            ("batch-cp708-powershell-dropper-e289.bat", "20.91.206.86"),
         ] {
+            let Some(src) = crate::test_sample(&format!("script/{name}")) else {
+                return;
+            };
             let result = expand_batch_variables(src).expect("CP708 payload should decode");
             let lower = result.decoded.to_ascii_lowercase();
             assert!(
@@ -734,8 +733,10 @@ mod tests {
 
     #[test]
     fn rejects_malformed_cp708_remap_tables() {
-        let mut src =
-            crate::test_fixture("testdata/script/batch-cp708-powershell-dropper-db9.bat").to_vec();
+        let Some(src) = crate::test_sample("script/batch-cp708-powershell-dropper-db9.bat") else {
+            return;
+        };
+        let mut src = src.to_vec();
         let table = src
             .windows(b"@jasa@=".len())
             .position(|w| w.eq_ignore_ascii_case(b"@jasa@="))

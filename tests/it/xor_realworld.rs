@@ -4,7 +4,9 @@ use stng::{ExtractOptions, StringMethod};
 #[test]
 fn decodes_brew_agent_indicators() {
     // Test against real DPRK malware sample
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     // Skip if sample doesn't exist
 
@@ -72,7 +74,9 @@ fn decodes_brew_agent_indicators() {
 #[test]
 fn decodes_multiline_strings() {
     // Verify that multi-line XOR strings are properly decoded
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -107,7 +111,9 @@ fn decodes_multiline_strings() {
 #[test]
 fn decodes_c2_ip_url() {
     // Test that we correctly extract URLs, specifically http://46.30.191.141
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -147,7 +153,9 @@ fn decodes_c2_ip_url() {
 #[test]
 fn decodes_whole_shell_commands() {
     // Test that we extract shell commands correctly with natural endpoints
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -206,7 +214,9 @@ fn decodes_whole_shell_commands() {
 #[test]
 fn decodes_app_and_wallet_paths() {
     // Test that we extract application and wallet paths correctly
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -254,7 +264,9 @@ fn decodes_app_and_wallet_paths() {
 #[test]
 fn decodes_paths_with_file_extensions() {
     // Test that we correctly extract strings ending with file extensions
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -284,7 +296,9 @@ fn decodes_paths_with_file_extensions() {
 #[test]
 fn decodes_crypto_wallet_paths() {
     // Test that we extract cryptocurrency wallet paths
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).unwrap();
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -334,7 +348,9 @@ fn decodes_crypto_wallet_paths() {
 fn finds_indicators_with_garbage_filter() {
     // Test against full brew_agent binary with explicit key
     // Validates comprehensive extraction of critical malware indicators
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read malware sample");
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -391,7 +407,9 @@ fn finds_indicators_with_garbage_filter() {
 #[test]
 fn garbage_filter_keeps_critical_indicators() {
     // Verify extraction quality with and without garbage filtering
-    let sample_path = crate::common::path("testdata/malware/brew_agent");
+    let Some(sample_path) = crate::common::sample_path("macho/brew_agent") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read malware sample");
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
@@ -457,7 +475,9 @@ fn garbage_filter_keeps_critical_indicators() {
 
 #[test]
 fn autodetects_brew_agent_key() {
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
 
     // No key given: the extractor must find it among the binary's own strings.
     let opts = stng::ExtractOptions::new(10)
@@ -485,7 +505,9 @@ fn autodetects_brew_agent_key() {
 
 #[test]
 fn finds_c2_url_with_default_options() {
-    let data = crate::common::bytes("testdata/malware/brew_agent");
+    let Some(data) = crate::common::sample("macho/brew_agent") else {
+        return;
+    };
     let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf".to_vec();
     let min_length = 10;
 

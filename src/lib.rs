@@ -355,5 +355,45 @@ pub(crate) fn test_fixture(path: &str) -> &'static [u8] {
     out.leak()
 }
 
+/// Reads the malware sample at `path` (relative to stng's share of the corpus,
+/// without `.gz`), or `None` when the corpus is not checked out. Malware is
+/// kept out of this repository, in `$HOSTILE_CORPUS/stng/`, where `HOSTILE_CORPUS`
+/// defaults to the `hostile-corpus` checkout beside it. A missing sample skips
+/// the test that wanted it, with a note on stderr. Each sample is inflated
+/// once per process. Mirrors `tests/common`, which unit tests cannot import.
+#[cfg(test)]
+pub(crate) fn test_sample(path: &str) -> Option<&'static [u8]> {
+    use std::collections::BTreeMap;
+    use std::io::Read;
+    use std::sync::{Mutex, PoisonError};
+    static CACHE: Mutex<BTreeMap<String, Option<&'static [u8]>>> = Mutex::new(BTreeMap::new());
+
+    let full = std::env::var_os("HOSTILE_CORPUS")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../hostile-corpus"),
+            std::path::PathBuf::from,
+        )
+        .join("stng")
+        .join(format!("{path}.gz"));
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let data = *cache.entry(path.to_owned()).or_insert_with(|| {
+        let file = std::fs::File::open(&full).ok()?;
+        let mut out = Vec::new();
+        flate2::read::GzDecoder::new(file)
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| panic!("{}: {e}", full.display()));
+        Some(out.leak())
+    });
+    if data.is_none() {
+        let thread = std::thread::current();
+        let test = thread.name().unwrap_or("test");
+        eprintln!(
+            "skipping {test}: {} not found (set HOSTILE_CORPUS)",
+            full.display()
+        );
+    }
+    data
+}
+
 #[cfg(test)]
 mod tests;

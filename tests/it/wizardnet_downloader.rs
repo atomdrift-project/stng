@@ -7,16 +7,15 @@
 
 use stng::{ExtractOptions, StringKind, StringMethod};
 
-static SAMPLE_PATH: std::sync::LazyLock<&str> =
-    std::sync::LazyLock::new(|| crate::common::path("testdata/malware/wizardnet_downloader.dll"));
-
-fn load_sample() -> Vec<u8> {
-    std::fs::read(*SAMPLE_PATH).expect("Failed to read sample")
+fn load_sample() -> Option<Vec<u8>> {
+    crate::common::sample("pe/wizardnet_downloader.dll")
 }
 
 #[test]
 fn rejects_xaml_margins_as_xor_ips() {
-    let data = load_sample();
+    let Some(data) = load_sample() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4)
         .with_xor(stng::XorMode::Auto)
@@ -42,7 +41,9 @@ fn rejects_xaml_margins_as_xor_ips() {
 
 #[test]
 fn rejects_cert_timestamps_as_base64() {
-    let data = load_sample();
+    let Some(data) = load_sample() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4);
     let extracted = stng::extract_strings_with_options(&data, &opts);
@@ -66,7 +67,9 @@ fn rejects_cert_timestamps_as_base64() {
 
 #[test]
 fn rejects_x86_code_as_base64() {
-    let data = load_sample();
+    let Some(data) = load_sample() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4);
     let extracted = stng::extract_strings_with_options(&data, &opts);
@@ -86,7 +89,9 @@ fn rejects_x86_code_as_base64() {
 
 #[test]
 fn rejects_reloc_bytes_as_php() {
-    let data = load_sample();
+    let Some(data) = load_sample() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4);
     let extracted = stng::extract_strings_with_options(&data, &opts);
@@ -108,7 +113,9 @@ fn rejects_reloc_bytes_as_php() {
 
 #[test]
 fn keeps_downloader_strings() {
-    let data = load_sample();
+    let Some(data) = load_sample() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4);
     let extracted = stng::extract_strings_with_options(&data, &opts);

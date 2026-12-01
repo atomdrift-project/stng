@@ -16,18 +16,20 @@
 use stng::{ExtractOptions, extract_strings_with_options};
 
 /// Extract with default options: garbage filtering off.
-fn fixture_bytes() -> Vec<u8> {
-    std::fs::read(crate::common::path("testdata/macho/wallet_report_objc")).expect("read fixture")
+fn fixture_bytes() -> Option<Vec<u8>> {
+    crate::common::sample("macho/wallet_report_objc")
 }
 
-fn native_strings() -> Vec<stng::ExtractedString> {
+fn native_strings() -> Option<Vec<stng::ExtractedString>> {
     let opts = ExtractOptions::new(4);
-    extract_strings_with_options(&fixture_bytes(), &opts)
+    Some(extract_strings_with_options(&fixture_bytes()?, &opts))
 }
 
 #[test]
 fn obfuscation_fragments_survive() {
-    let strings = native_strings();
+    let Some(strings) = native_strings() else {
+        return;
+    };
     let has = |needle: &str| strings.iter().any(|s| s.value == needle);
 
     // The split command fragments and the snprintf format template. The
@@ -47,7 +49,9 @@ fn obfuscation_fragments_survive() {
 
 #[test]
 fn objc_selectors_survive() {
-    let strings = native_strings();
+    let Some(strings) = native_strings() else {
+        return;
+    };
     let has = |needle: &str| strings.iter().any(|s| s.value == needle);
 
     // __objc_methname selectors describe the runtime behaviour (build an
@@ -67,7 +71,9 @@ fn objc_selectors_survive() {
 
 #[test]
 fn symbol_table_entries_are_typed() {
-    let strings = native_strings();
+    let Some(strings) = native_strings() else {
+        return;
+    };
     let kind_of = |needle: &str| {
         strings
             .iter()
@@ -92,8 +98,9 @@ fn caller_provides_symbols_skips_typing_but_keeps_strings() {
     // When the caller owns symbol extraction, stng must not
     // redo the structured pass — but the names must still SURVIVE as strings so
     // nothing is lost; only the typing is suppressed.
-    let data = std::fs::read(crate::common::path("testdata/macho/wallet_report_objc"))
-        .expect("read fixture");
+    let Some(data) = fixture_bytes() else {
+        return;
+    };
     let opts = ExtractOptions::new(4).with_caller_provides_symbols(true);
     let strings = extract_strings_with_options(&data, &opts);
     let entry = |needle: &str| strings.iter().find(|s| s.value == needle);
@@ -115,8 +122,9 @@ fn from_object_matches_full_parse() {
     // and hand the goblin object to stng, skipping a second parse. Guard that it
     // yields the same string set as the parse-it-yourself path, so the
     // double-parse optimisation is behaviour-preserving.
-    let data = std::fs::read(crate::common::path("testdata/macho/wallet_report_objc"))
-        .expect("read fixture");
+    let Some(data) = fixture_bytes() else {
+        return;
+    };
     let opts = ExtractOptions::new(4);
 
     let via_bytes = extract_strings_with_options(&data, &opts);
@@ -137,8 +145,12 @@ fn from_object_matches_full_parse() {
 
 #[test]
 fn fragments_are_locatable_by_section_and_offset() {
-    let data = fixture_bytes();
-    let strings = native_strings();
+    let Some(data) = fixture_bytes() else {
+        return;
+    };
+    let Some(strings) = native_strings() else {
+        return;
+    };
 
     // `find` lives at the very start of __cstring. Its offset is the file offset
     // of those bytes — never a section-relative 0 — so the bytes there read back
@@ -175,8 +187,12 @@ fn fragments_are_locatable_by_section_and_offset() {
 fn literal_string_offsets_index_the_file() {
     use stng::StringMethod;
 
-    let data = fixture_bytes();
-    let strings = native_strings();
+    let Some(data) = fixture_bytes() else {
+        return;
+    };
+    let Some(strings) = native_strings() else {
+        return;
+    };
 
     // Methods whose `value` is a verbatim copy of bytes in the file (not decoded,
     // XORed, or reconstructed). For these, `data[off..off+len]` must be the value.

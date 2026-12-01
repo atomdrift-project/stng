@@ -1,8 +1,9 @@
-//! Golden output. Every fixture under `testdata/` is
+//! Golden output. Every fixture under `testdata/` and in the corpus is
 //! extracted with the option sets stng's consumers use, and each result must
 //! match its row in `tests/golden.tsv`: string count, a hash of the canonical
 //! output, and per-method counts. A refactor that changes output fails here; a
-//! deliberate change shows up as a reviewable diff of that file.
+//! deliberate change shows up as a reviewable diff of that file. Without the
+//! corpus, its rows go unchecked, and blessing is refused so they are kept.
 //!
 //! ```text
 //! STNG_BLESS=1 cargo test --test it golden          # accept the current output
@@ -103,7 +104,9 @@ fn output_matches_golden_manifest() {
     }
     let actual: String = rows.iter().map(|(r, _)| format!("{r}\n")).collect();
     let manifest = Path::new(ROOT).join(MANIFEST);
+    let corpus = crate::common::corpus_present();
     if std::env::var_os("STNG_BLESS").is_some() {
+        assert!(corpus, "STNG_BLESS needs the corpus: set HOSTILE_CORPUS");
         std::fs::write(&manifest, &actual).unwrap();
         return;
     }
@@ -126,7 +129,14 @@ fn output_matches_golden_manifest() {
         }
     }
     let have: std::collections::HashSet<String> = rows.iter().map(|(r, _)| key(r)).collect();
-    for k in want.keys().filter(|k| !have.contains(*k)) {
+    let checked = |k: &str| {
+        corpus
+            || !k
+                .split('\t')
+                .nth(1)
+                .is_some_and(|rel| rel.starts_with("corpus/"))
+    };
+    for k in want.keys().filter(|k| !have.contains(*k) && checked(k)) {
         problems.push(format!("missing: {k}"));
     }
     assert!(

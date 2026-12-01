@@ -106,8 +106,9 @@ New `method` and `kind` values, and changes to which strings are found, are not.
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The test fixtures include live malware
-and total about 80 MB; read [testdata/README.md](testdata/README.md) first.
+See [CONTRIBUTING.md](CONTRIBUTING.md). The test fixtures total about 50 MB;
+live malware lives in a separate corpus checkout. Read
+[testdata/README.md](testdata/README.md) first.
 Security issues: [SECURITY.md](SECURITY.md).
 
 ## License

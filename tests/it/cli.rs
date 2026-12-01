@@ -105,7 +105,10 @@ fn json_output_is_an_array() {
 
 #[test]
 fn decodes_encoded_vbscript_in_asp() {
-    let sample = crate::common::path("testdata/script/vbscript-encoded-malformed-asp.asp");
+    let Some(sample) = crate::common::sample_path("script/vbscript-encoded-malformed-asp.asp")
+    else {
+        return;
+    };
     let output = crate::stng()
         .args(["--json", "--no-xor"])
         .arg(sample)

@@ -67,11 +67,9 @@ fn higher_min_length_finds_fewer_in_go_elf() {
 fn recovers_brickstorm_xor_pairs() {
     use stng::StringMethod;
 
-    let path = Path::new(crate::common::path(
-        "testdata/malware/brickstorm_linux_amd64",
-    ));
-
-    let data = std::fs::read(path).unwrap();
+    let Some(data) = crate::common::sample("elf/brickstorm_linux_amd64") else {
+        return;
+    };
     let opts = ExtractOptions::new(4);
 
     let strings = extract_strings_with_options(&data, &opts);

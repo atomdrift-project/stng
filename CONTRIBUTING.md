@@ -62,14 +62,18 @@ test beside the code.
 
 ## Fixtures
 
-`testdata/` holds real malware. Read `testdata/README.md` before adding to it.
+`testdata/` holds benign fixtures; real malware lives in the corpus,
+`$HOSTILE_CORPUS/stng/` (default `../hostile-corpus`). Read `testdata/README.md`
+before adding to either.
 
 - Commit samples gzip-compressed (`name.gz`); tests read them through
   `crate::test_fixture` or `tests/common`, which inflate them on first use.
+- Tests read malware through `crate::test_sample` or `common::sample`, and
+  skip, with a note on stderr, when the corpus is not checked out.
 - Never `include_bytes!` or `include_str!` a sample. Small synthetic tables
   generated for a test (the ARM64 oracle `.bin` files) may be embedded.
 - Record each new sample's SHA-256, origin and redistribution basis in
-  `testdata/README.md`.
+  `testdata/README.md`, or for malware in the corpus `README.md`.
 
 ## Code
 

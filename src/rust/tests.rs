@@ -367,7 +367,9 @@ fn elf_scan_has_few_duplicates() {
 
 #[test]
 fn macho_strings_meet_structure_min_length() {
-    let data = crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho");
+    let Some(data) = crate::test_sample("macho/rust_heap_xor_installer_universal.macho") else {
+        return;
+    };
     let goblin::mach::Mach::Fat(fat) = goblin::mach::Mach::parse(data).unwrap() else {
         panic!("universal binary")
     };

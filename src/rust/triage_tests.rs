@@ -1,8 +1,8 @@
 use super::*;
 use goblin::{Object, mach::Mach};
-static FILE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
+fn specimen() -> Option<&'static [u8]> {
+    crate::test_sample("macho/rust_heap_xor_installer_universal.macho")
+}
 fn path_strings(bytes: &[u8]) -> Vec<ExtractedString> {
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("thin")
@@ -17,7 +17,8 @@ fn path_strings(bytes: &[u8]) -> Vec<ExtractedString> {
 }
 #[test]
 fn slice_headers_in_both_data_segment_names_preserve_exact_string_and_offset() {
-    let original = &FILE[8192..8192 + 4143304];
+    let Some(file) = specimen() else { return };
+    let original = &file[8192..8192 + 4143304];
     let mut p = 32;
     let mut header = None;
     let word = |p| u32::from_le_bytes(original[p..p + 4].try_into().unwrap()) as usize;
@@ -46,10 +47,11 @@ fn slice_headers_in_both_data_segment_names_preserve_exact_string_and_offset() {
 }
 #[test]
 fn public_pipeline_recovers_all_six_reviewed_sql_literal_boundaries() {
+    let Some(file) = specimen() else { return };
     let opts = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
-    let out = crate::extract_strings_with_options(*FILE, &opts);
+    let out = crate::extract_strings_with_options(file, &opts);
     for (text, offset) in [
         (
             "SELECT origin_url, username_value, password_value FROM logins;",
@@ -70,7 +72,7 @@ fn public_pipeline_recovers_all_six_reviewed_sql_literal_boundaries() {
             2837164,
         ),
     ] {
-        assert_eq!(&FILE[offset..offset + text.len()], text.as_bytes());
+        assert_eq!(&file[offset..offset + text.len()], text.as_bytes());
         assert!(
             out.iter().any(|s| s.value == text
                 && s.method == crate::StringMethod::InstructionPattern

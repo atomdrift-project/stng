@@ -9,7 +9,9 @@ use stng::ExtractOptions;
 
 #[test]
 fn finds_short_exec_command_arguments() {
-    let sample_path = crate::common::path("testdata/malware/sample-stealer");
+    let Some(sample_path) = crate::common::sample_path("elf/sample-stealer") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read sample");
 

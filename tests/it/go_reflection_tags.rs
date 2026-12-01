@@ -26,7 +26,9 @@ fn both_native_go_architectures_keep_exact_tags_and_multiline_plist() {
             0x2717e3,
         ),
     ] {
-        let data = crate::common::bytes(&format!("testdata/macho/{name}"));
+        let Some(data) = crate::common::sample(&format!("macho/{name}")) else {
+            return;
+        };
         assert_eq!(crate::common::hex(&Sha256::digest(&data)), sha);
         let strings = extract_strings_with_options(&data, &opts);
         for (value, offset) in [("json:\"iv\"", iv), ("json:\"ciphertext\"", ciphertext)] {

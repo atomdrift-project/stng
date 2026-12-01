@@ -49,7 +49,15 @@ fn extract(path: &str, options: &ExtractOptions) -> Vec<Ioc> {
     extract_iocs(&strings)
 }
 
-fn assert_exact(label: &str, path: &str, options: &ExtractOptions, expected_iocs: &[ExpectedIoc]) {
+/// Checks the IOCs of the sample at `path`; `None` is a corpus sample that is
+/// not checked out, already reported, and is skipped.
+fn assert_exact(
+    label: &str,
+    path: Option<&str>,
+    options: &ExtractOptions,
+    expected_iocs: &[ExpectedIoc],
+) {
+    let Some(path) = path else { return };
     let actual = extract(path, options);
     assert_eq!(
         actual.len(),
@@ -92,7 +100,10 @@ fn assert_exact(label: &str, path: &str, options: &ExtractOptions, expected_iocs
     }
 }
 
-fn assert_empty(label: &str, path: &str, options: &ExtractOptions) {
+/// Checks that the sample at `path` has no IOCs; `None` is skipped as in
+/// [`assert_exact`].
+fn assert_empty(label: &str, path: Option<&str>, options: &ExtractOptions) {
+    let Some(path) = path else { return };
     let actual = extract(path, options);
     assert!(
         actual.is_empty(),
@@ -125,20 +136,20 @@ fn existing_testdata_ioc_manifest_is_exact() {
     };
     assert_exact(
         "sanitized Brew XOR region",
-        crate::common::path("testdata/xor/brew_agent_xor_region.bin"),
+        crate::common::sample_path("fragments/brew_agent_xor_region.bin"),
         &brew_options(),
         &brew,
     );
     assert_exact(
         "Brew full sample",
-        crate::common::path("testdata/malware/brew_agent"),
+        crate::common::sample_path("macho/brew_agent"),
         &brew_options(),
         &brew,
     );
 
     assert_exact(
         "DynamicHub ARM64 stack XOR",
-        crate::common::path("testdata/malware/dynamichub/DynamicHub"),
+        crate::common::sample_path("macho/DynamicHub"),
         &ExtractOptions::new(4),
         &[
             xor_key(
@@ -166,7 +177,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
 
     assert_exact(
         "PoolRat",
-        crate::common::path("testdata/malware/poolrat"),
+        crate::common::sample_path("elf/poolrat"),
         &ExtractOptions::new(4),
         &[
             expected(
@@ -187,7 +198,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
     );
     assert_exact(
         "ThemeForest RAT",
-        crate::common::path("testdata/malware/themeforestrat"),
+        crate::common::sample_path("elf/themeforestrat"),
         &ExtractOptions::new(4),
         &[expected(
             IocKind::Hostname,
@@ -200,7 +211,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
 
     assert_exact(
         "WizardNet/QQ downloader",
-        crate::common::path("testdata/malware/wizardnet_downloader.dll"),
+        crate::common::sample_path("pe/wizardnet_downloader.dll"),
         &ExtractOptions::new(10),
         &[
             expected(
@@ -259,7 +270,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
     // which string extraction does not model.
     assert_exact(
         "vget",
-        crate::common::path("testdata/malware/vget_sample"),
+        crate::common::sample_path("elf/vget_sample"),
         &ExtractOptions::new(4),
         &[expected(
             IocKind::Hostname,
@@ -271,7 +282,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
     );
     assert_exact(
         "wallet report",
-        crate::common::path("testdata/macho/wallet_report_objc"),
+        crate::common::sample_path("macho/wallet_report_objc"),
         &ExtractOptions::new(4),
         &[expected(
             IocKind::Hostname,
@@ -283,7 +294,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
     );
     assert_exact(
         "BrickStorm",
-        crate::common::path("testdata/malware/brickstorm_linux_amd64"),
+        crate::common::sample_path("elf/brickstorm_linux_amd64"),
         &ExtractOptions::new(4),
         &[
             expected(
@@ -349,7 +360,7 @@ fn existing_testdata_ioc_manifest_is_exact() {
     // while Rust `.rdata` was excluded from the raw scan.
     assert_exact(
         "sorry ransomware",
-        crate::common::path("testdata/malware/sorry_ransomware.exe"),
+        crate::common::sample_path("pe/sorry_ransomware.exe"),
         &ExtractOptions::new(4),
         &[expected(
             IocKind::Ip,
@@ -366,54 +377,56 @@ fn existing_testdata_ioc_manifest_is_exact() {
     for (label, path, options) in [
         (
             "clean Linux",
-            crate::common::path("testdata/elf/hello_linux_amd64"),
+            Some(crate::common::path("testdata/elf/hello_linux_amd64")),
             ExtractOptions::new(10),
         ),
         (
             "clean Windows",
-            crate::common::path("testdata/pe/does-nothing-windows-amd64.exe"),
+            Some(crate::common::path(
+                "testdata/pe/does-nothing-windows-amd64.exe",
+            )),
             ExtractOptions::new(10)
                 .with_xor(stng::XorMode::Auto)
                 .with_xor_min_length(10),
         ),
         (
             "hello Windows",
-            crate::common::path("testdata/pe/hello_windows.exe"),
+            Some(crate::common::path("testdata/pe/hello_windows.exe")),
             ExtractOptions::new(4),
         ),
         (
             "goodboy certificate metadata",
-            crate::common::path("testdata/malware/goodboy-stage-01.exe"),
+            crate::common::sample_path("pe/goodboy-stage-01.exe"),
             ExtractOptions::new(4),
         ),
         (
             "sample stealer runtime paths",
-            crate::common::path("testdata/malware/sample-stealer"),
+            crate::common::sample_path("elf/sample-stealer"),
             ExtractOptions::new(4),
         ),
         (
             "ZyraVPN runtime paths",
-            crate::common::path("testdata/malware/zyravpn_tun2socks.exe"),
+            crate::common::sample_path("pe/zyravpn_tun2socks.exe"),
             ExtractOptions::new(4),
         ),
         (
             "KWorker malformed URL",
-            crate::common::path("testdata/kworker_samples/kworker_obfuscated_1"),
+            crate::common::sample_path("elf/kworker_obfuscated_1"),
             ExtractOptions::new(4),
         ),
         (
             "ThreadRacer version and certificate metadata",
-            crate::common::path("testdata/malware/threadracer.exe"),
+            crate::common::sample_path("pe/threadracer.exe"),
             ExtractOptions::new(4),
         ),
         (
             "RTC clean DLL",
-            crate::common::path("testdata/pe/rtc.dll"),
+            Some(crate::common::path("testdata/pe/rtc.dll")),
             ExtractOptions::new(4),
         ),
         (
             "Go PE compiler metadata",
-            crate::common::path("testdata/pe/gobump_windows_amd64.exe"),
+            Some(crate::common::path("testdata/pe/gobump_windows_amd64.exe")),
             ExtractOptions::new(4),
         ),
     ] {
@@ -427,6 +440,6 @@ fn existing_testdata_ioc_manifest_is_exact() {
             continue; // Go sources and notes sit beside the compressed samples.
         };
         let path = crate::common::path(&format!("testdata/garble/{sample}"));
-        assert_empty(path, path, &ExtractOptions::new(4));
+        assert_empty(path, Some(path), &ExtractOptions::new(4));
     }
 }

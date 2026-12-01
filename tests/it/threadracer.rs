@@ -7,7 +7,9 @@ use stng::{ExtractOptions, StringKind};
 
 #[test]
 fn rejects_product_version_as_ip() {
-    let data = crate::common::bytes("testdata/malware/threadracer.exe");
+    let Some(data) = crate::common::sample("pe/threadracer.exe") else {
+        return;
+    };
 
     let opts = ExtractOptions::new(4);
     let extracted = stng::extract_strings_with_options(&data, &opts);

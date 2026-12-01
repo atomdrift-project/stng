@@ -51,9 +51,11 @@ fn decodes_hex_then_xor_nsis_calls() {
     // The NSIS bytecode in this sample hex-decodes the file, XORs it with
     // 0xEC, then feeds the result to System.dll::Call. The encoded file is
     // kept intact here so this regression covers the public extraction path.
-    let encoded = &crate::common::bytes("testdata/nsis/57527_Hokerer118.hex");
+    let Some(encoded) = crate::common::sample("nsis/57527_Hokerer118.hex") else {
+        return;
+    };
     let opts = ExtractOptions::new(4);
-    let strings = stng::extract_strings_with_options(encoded, &opts);
+    let strings = stng::extract_strings_with_options(&encoded, &opts);
     let call = strings
         .iter()
         .find(|s| s.method == StringMethod::XorDecode && s.value.contains("CallWindowProcA"));
@@ -79,9 +81,11 @@ fn decodes_hex_then_xor_nsis_calls() {
 fn decodes_hex_then_xor_nsis_loader() {
     // This sibling installer stores the decoded call stream in hex and XORs
     // each byte with 0x23. The stream then reads and executes a file range.
-    let encoded = &crate::common::bytes("testdata/nsis/4d49_Constraining.Opm");
+    let Some(encoded) = crate::common::sample("nsis/4d49_Constraining.Opm") else {
+        return;
+    };
     let opts = ExtractOptions::new(4);
-    let strings = stng::extract_strings_with_options(encoded, &opts);
+    let strings = stng::extract_strings_with_options(&encoded, &opts);
 
     for expected in ["VirtualAllocEx", "CallWindowProcA"] {
         assert!(

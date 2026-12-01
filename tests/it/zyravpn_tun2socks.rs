@@ -1,5 +1,5 @@
 //! Integration tests covering five extractor regressions surfaced by
-//! `testdata/malware/zyravpn_tun2socks.exe` (bundled with the ZyraPrivateVPN
+//! `pe/zyravpn_tun2socks.exe` in the corpus (bundled with the ZyraPrivateVPN
 //! dropper). The sample is the OSS Go project github.com/xjasonlyu/tun2socks
 //! built with go1.20.11, GOOS=windows, GOARCH=amd64.
 //!
@@ -16,12 +16,9 @@
 
 use stng::{ExtractedString, extract_strings};
 
-static SAMPLE: std::sync::LazyLock<&str> =
-    std::sync::LazyLock::new(|| crate::common::path("testdata/malware/zyravpn_tun2socks.exe"));
-
-fn load_strings() -> Vec<ExtractedString> {
-    let data = std::fs::read(*SAMPLE).expect("Failed to read tun2socks sample");
-    extract_strings(&data, 4)
+fn load_strings() -> Option<Vec<ExtractedString>> {
+    let data = crate::common::sample("pe/zyravpn_tun2socks.exe")?;
+    Some(extract_strings(&data, 4))
 }
 
 fn values(strings: &[ExtractedString]) -> Vec<&str> {
@@ -34,7 +31,9 @@ fn values(strings: &[ExtractedString]) -> Vec<&str> {
 
 #[test]
 fn issue1_buildinfo_no_varint_prefix() {
-    let strings = load_strings();
+    let Some(strings) = load_strings() else {
+        return;
+    };
     let vals = values(&strings);
 
     // The Go pkgnamestab packs paths with a single-byte varint length
@@ -71,7 +70,9 @@ fn issue1_buildinfo_no_varint_prefix() {
 
 #[test]
 fn issue2_stack_strings_assemble_win32_apis() {
-    let strings = load_strings();
+    let Some(strings) = load_strings() else {
+        return;
+    };
     let vals = values(&strings);
 
     // Each of these is built with several `mov rdx, imm64; mov [rsp+N], rdx`
@@ -102,7 +103,9 @@ fn issue2_stack_strings_assemble_win32_apis() {
 
 #[test]
 fn issue3_no_x86_register_garbage() {
-    let strings = load_strings();
+    let Some(strings) = load_strings() else {
+        return;
+    };
     let vals = values(&strings);
 
     // These are bytes from `cmp r/m64, r64` (0x48 0x39 = 'H' '9'),
@@ -126,7 +129,9 @@ fn issue3_no_x86_register_garbage() {
 
 #[test]
 fn issue4_no_mid_string_funcname_fragments() {
-    let strings = load_strings();
+    let Some(strings) = load_strings() else {
+        return;
+    };
     let vals = values(&strings);
 
     // The Go runtime has dispatch code that compares the first 4/8 bytes
@@ -167,7 +172,9 @@ fn issue4_no_mid_string_funcname_fragments() {
 
 #[test]
 fn issue5_no_concatenated_megastrings() {
-    let strings = load_strings();
+    let Some(strings) = load_strings() else {
+        return;
+    };
     let vals = values(&strings);
 
     // These signature substrings are pairs of unrelated strings concatenated

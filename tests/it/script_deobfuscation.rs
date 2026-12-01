@@ -639,7 +639,9 @@ fn skips_script_decoding_in_elf() {
 /// must still trigger decoding.
 #[test]
 fn vbscript_encode_in_asp_is_deobfuscated_as_text_and_inside_binary() {
-    let page = crate::common::bytes("testdata/script/vbscript-encoded-malformed-asp.asp");
+    let Some(page) = crate::common::sample("script/vbscript-encoded-malformed-asp.asp") else {
+        return;
+    };
     let embedded = [&[0u8; 16][..], &page, &[0u8; 16]].concat();
     assert!(stng::is_text_file(&page));
     assert!(!stng::is_text_file(&embedded));

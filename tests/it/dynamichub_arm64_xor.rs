@@ -2,7 +2,9 @@ use stng::{ExtractOptions, StringKind, StringMethod};
 
 #[test]
 fn decodes_arm64_stack_xor_strings_and_key() {
-    let sample_path = crate::common::path("testdata/malware/dynamichub/DynamicHub");
+    let Some(sample_path) = crate::common::sample_path("macho/DynamicHub") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("failed to read DynamicHub sample");
     let opts = ExtractOptions::new(4);

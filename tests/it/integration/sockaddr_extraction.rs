@@ -4,7 +4,9 @@ use stng::{ExtractOptions, extract_strings_with_options};
 #[test]
 fn keeps_one_string_at_kimwolf_0x1d4() {
     // Test that overlapping strings at same offset only keep the longest
-    let path = crate::common::path("testdata/malware/kimwolf_installer");
+    let Some(path) = crate::common::sample_path("elf/kimwolf_installer") else {
+        return;
+    };
     let data = fs::read(path).expect("Failed to read kimwolf_installer test sample");
 
     let opts = ExtractOptions::new(4).with_garbage_filter(true);

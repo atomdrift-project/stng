@@ -4,7 +4,9 @@ use super::*;
 
 #[test]
 fn finds_system_import_in_fat_macho() {
-    let data = crate::common::bytes("testdata/macho/charge0x_installer_universal.macho");
+    let Some(data) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     let opts = ExtractOptions::new(4);
     let strings = stng::extract_strings_with_options(&data, &opts);
     // The installer shells out through libc's `system`, bound by name in
@@ -20,7 +22,9 @@ fn finds_system_import_in_fat_macho() {
 #[test]
 fn reexports_goblin() {
     // Verify goblin is properly re-exported
-    let data = crate::common::bytes("testdata/macho/charge0x_installer_universal.macho");
+    let Some(data) = crate::common::sample("macho/charge0x_installer_universal.macho") else {
+        return;
+    };
     assert!(matches!(
         stng::goblin::Object::parse(&data),
         Ok(stng::goblin::Object::Mach(_))

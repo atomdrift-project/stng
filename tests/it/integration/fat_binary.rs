@@ -3,13 +3,15 @@
 use super::*;
 
 /// A universal (x86_64 + arm64) C program that links libSystem.
-fn fat_binary() -> Vec<u8> {
-    crate::common::bytes("testdata/macho/charge0x_installer_universal.macho")
+fn fat_binary() -> Option<Vec<u8>> {
+    crate::common::sample("macho/charge0x_installer_universal.macho")
 }
 
 #[test]
 fn finds_libsystem_load_command() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
     // The x86_64 slice's LC_LOAD_DYLIB for libSystem, at its fat-file offset.
@@ -25,7 +27,9 @@ fn finds_libsystem_load_command() {
 
 #[test]
 fn detects_unknown_language() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     let lang = detect_language(&data);
     // System binaries are typically C/unknown
@@ -34,14 +38,18 @@ fn detects_unknown_language() {
 
 #[test]
 fn is_not_go() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     assert!(!is_go_binary(&data), "Fat system binary should not be Go");
 }
 
 #[test]
 fn is_not_rust() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     assert!(
         !is_rust_binary(&data),
@@ -51,7 +59,9 @@ fn is_not_rust() {
 
 #[test]
 fn min_length_drops_short_imports() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     let opts = ExtractOptions::new(8);
     let strings = extract_strings_with_options(&data, &opts);
@@ -66,7 +76,9 @@ fn min_length_drops_short_imports() {
 
 #[test]
 fn finds_imports() {
-    let data = fat_binary();
+    let Some(data) = fat_binary() else {
+        return;
+    };
 
     let strings = extract_strings(&data, 4);
 

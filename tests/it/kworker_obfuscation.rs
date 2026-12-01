@@ -2,7 +2,9 @@ use stng::{ExtractOptions, StringKind};
 
 #[test]
 fn finds_kworker_indicators_and_stack_strings() {
-    let sample_path = crate::common::path("testdata/kworker_samples/kworker_obfuscated_1");
+    let Some(sample_path) = crate::common::sample_path("elf/kworker_obfuscated_1") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read kworker sample");
 
@@ -97,7 +99,9 @@ fn finds_kworker_indicators_and_stack_strings() {
 
 #[test]
 fn fixture_holds_utf16_url_bytes() {
-    let sample_path = crate::common::path("testdata/kworker_samples/kworker_obfuscated_1");
+    let Some(sample_path) = crate::common::sample_path("elf/kworker_obfuscated_1") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read kworker sample");
 
@@ -121,7 +125,9 @@ fn fixture_holds_utf16_url_bytes() {
 
 #[test]
 fn assembles_strcat_built_strings() {
-    let sample_path = crate::common::path("testdata/kworker_samples/kworker_obfuscated_1");
+    let Some(sample_path) = crate::common::sample_path("elf/kworker_obfuscated_1") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read kworker sample");
     let opts = ExtractOptions::new(3); // Lower threshold to catch short fragments
@@ -147,7 +153,9 @@ fn assembles_strcat_built_strings() {
 
 #[test]
 fn decodes_utf16_c2_url() {
-    let sample_path = crate::common::path("testdata/kworker_samples/kworker_obfuscated_1");
+    let Some(sample_path) = crate::common::sample_path("elf/kworker_obfuscated_1") else {
+        return;
+    };
 
     let data = std::fs::read(sample_path).expect("Failed to read kworker sample");
     let opts = ExtractOptions::new(4);

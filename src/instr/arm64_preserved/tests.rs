@@ -1,11 +1,11 @@
 use super::*;
 use crate::arm64::walk::{MAX_BRANCHES, MAX_STEPS};
 use goblin::{Object, mach::Mach};
-static FILE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
-fn sample() -> (&'static [u8], u64, u64, &'static [u8], u64) {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+fn specimen() -> Option<&'static [u8]> {
+    crate::test_sample("macho/rust_heap_xor_installer_universal.macho")
+}
+fn sample(file: &'static [u8]) -> (&'static [u8], u64, u64, &'static [u8], u64) {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     let a = fat
@@ -13,7 +13,7 @@ fn sample() -> (&'static [u8], u64, u64, &'static [u8], u64) {
         .map(Result::unwrap)
         .find(|a| a.cputype == goblin::mach::constants::cputype::CPU_TYPE_ARM64)
         .unwrap();
-    let b = &FILE[a.offset as usize..(a.offset + a.size) as usize];
+    let b = &file[a.offset as usize..(a.offset + a.size) as usize];
     let Object::Mach(Mach::Binary(m)) = Object::parse(b).unwrap() else {
         panic!("arm")
     };
@@ -38,13 +38,14 @@ fn sample() -> (&'static [u8], u64, u64, &'static [u8], u64) {
 }
 #[test]
 fn original_salt_and_full_pipeline_thin_fat_spans() {
-    let (code, base, data_addr, data, slice) = sample();
+    let Some(file) = specimen() else { return };
+    let (code, base, data_addr, data, slice) = sample(file);
     let call = (0x100015cb0 - base) as usize;
     assert_eq!(
         Context::new(code, base).recover(call, data, data_addr, 4),
         Some(("saltysalt".into(), 0x1002aadfb))
     );
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     let a = fat
@@ -52,7 +53,7 @@ fn original_salt_and_full_pipeline_thin_fat_spans() {
         .map(Result::unwrap)
         .find(|a| u64::from(a.offset) == slice)
         .unwrap();
-    let bytes = &FILE[a.offset as usize..(a.offset + a.size) as usize];
+    let bytes = &file[a.offset as usize..(a.offset + a.size) as usize];
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("arm")
     };
@@ -78,7 +79,8 @@ fn original_salt_and_full_pipeline_thin_fat_spans() {
 }
 #[test]
 fn original_interval_and_called_helpers_reject_unknown_instructions() {
-    let (code, base, data_addr, data, _) = sample();
+    let Some(file) = specimen() else { return };
+    let (code, base, data_addr, data, _) = sample(file);
     let mut bytes = code.to_vec();
     let call = (0x100015cb0 - base) as usize;
     let ranges = [

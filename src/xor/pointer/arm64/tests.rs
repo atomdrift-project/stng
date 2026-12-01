@@ -1,10 +1,10 @@
 use super::*;
 use goblin::{Object, mach::Mach};
-static FILE: std::sync::LazyLock<&[u8]> = std::sync::LazyLock::new(|| {
-    crate::test_fixture("testdata/macho/rust_heap_xor_installer_universal.macho")
-});
-pub(super) fn code() -> Region<'static> {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+pub(super) fn specimen() -> Option<&'static [u8]> {
+    crate::test_sample("macho/rust_heap_xor_installer_universal.macho")
+}
+pub(super) fn code(file: &'static [u8]) -> Region<'static> {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     for arch in fat.iter_arches() {
@@ -12,7 +12,7 @@ pub(super) fn code() -> Region<'static> {
         if arch.cputype != goblin::mach::constants::cputype::CPU_TYPE_ARM64 {
             continue;
         }
-        let bytes = &FILE[arch.offset as usize..(arch.offset + arch.size) as usize];
+        let bytes = &file[arch.offset as usize..(arch.offset + arch.size) as usize];
         let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
             panic!("thin")
         };
@@ -42,7 +42,8 @@ pub(super) fn num(row: &serde_json::Value, key: &str) -> u64 {
 }
 #[test]
 fn all_596_independently_reconstructed_arm_keys() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let rows = rows();
     assert_eq!(rows.len(), 596);
     for row in rows {
@@ -74,7 +75,8 @@ fn synthetic(words: &[u32], base: u64, seed: u32) -> Option<u64> {
 }
 #[test]
 fn every_executed_specimen_instruction_is_required() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let mut bytes = original.bytes.to_vec();
     let mut checked = 0;
     for row in rows() {
@@ -245,7 +247,8 @@ fn logical_immediates_cover_element_sizes_and_reject_reserved_encodings() {
 
 #[test]
 fn all_596_setups_match_independent_base_helper_and_seed_expressions() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let mut saved = 0;
     for row in rows() {
         let call = num(&row, "call");
@@ -269,7 +272,8 @@ fn all_596_setups_match_independent_base_helper_and_seed_expressions() {
 
 #[test]
 fn every_required_setup_and_outlined_store_instruction_rejects_mutation() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let mut bytes = original.bytes.to_vec();
     let mut checked = 0;
     for row in rows() {
@@ -316,7 +320,8 @@ fn every_required_setup_and_outlined_store_instruction_rejects_mutation() {
 }
 #[test]
 fn setup_truncation_unmapped_helpers_and_unaligned_sites_rejected() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let row = &rows()[0];
     let call = num(row, "call");
     let at = (call - code.addr) as usize;
@@ -353,7 +358,8 @@ fn setup_truncation_unmapped_helpers_and_unaligned_sites_rejected() {
 }
 #[test]
 fn setup_requires_matching_argument_slots_registers_and_complete_store_helpers() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let call = num(&rows()[0], "call");
     let mut bytes = code.bytes.to_vec();
     for (pc, new) in [
@@ -387,7 +393,8 @@ fn setup_requires_matching_argument_slots_registers_and_complete_store_helpers()
 
 #[test]
 fn bounded_signature_scan_finds_all_reviewed_setups() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let found: std::collections::HashSet<_> = setups(&code).map(|s| s.after - 4).collect();
     for row in rows() {
         assert!(found.contains(&num(&row, "call")));
@@ -396,6 +403,7 @@ fn bounded_signature_scan_finds_all_reviewed_setups() {
 }
 #[test]
 fn signature_scan_rejects_noise_and_enforces_code_and_attempt_budgets() {
+    let Some(file) = specimen() else { return };
     for bytes in [
         b"ordinary text without ARM code".as_slice(),
         b"\xe1\xb3\x40\xb9".as_slice(),
@@ -421,7 +429,7 @@ fn signature_scan_rejects_noise_and_enforces_code_and_attempt_budgets() {
         .count(),
         0
     );
-    let original = code();
+    let original = code(file);
     let mut bytes = original.bytes.to_vec();
     // Invalid candidates exhaust the budget too; later valid setups are skipped.
     for i in 0..super::super::MAX_CANDIDATES {
@@ -449,7 +457,8 @@ fn signature_scan_rejects_noise_and_enforces_code_and_attempt_budgets() {
 
 #[test]
 fn local_saved_seed_requires_adjacent_constant_pair_and_preserved_register() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let rows = rows();
     let mut resolved = 0;
     for row in &rows {
@@ -499,7 +508,8 @@ fn local_saved_seed_requires_adjacent_constant_pair_and_preserved_register() {
 
 #[test]
 fn all_298_complete_id_loops_match_independent_cipher_reads_and_lengths() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let rows = rows();
     for i in (1..596).step_by(2) {
         let row = &rows[i];
@@ -514,8 +524,8 @@ fn all_298_complete_id_loops_match_independent_cipher_reads_and_lengths() {
     }
 }
 
-fn constant_bytes(addr: u64, len: usize) -> Vec<u8> {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+fn constant_bytes(file: &'static [u8], addr: u64, len: usize) -> Vec<u8> {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     for arch in fat.iter_arches() {
@@ -523,7 +533,7 @@ fn constant_bytes(addr: u64, len: usize) -> Vec<u8> {
         if arch.cputype != goblin::mach::constants::cputype::CPU_TYPE_ARM64 {
             continue;
         }
-        let slice = &FILE[arch.offset as usize..(arch.offset + arch.size) as usize];
+        let slice = &file[arch.offset as usize..(arch.offset + arch.size) as usize];
         let Object::Mach(Mach::Binary(m)) = Object::parse(slice).unwrap() else {
             panic!("thin")
         };
@@ -546,7 +556,8 @@ fn constant_bytes(addr: u64, len: usize) -> Vec<u8> {
 }
 #[test]
 fn recognized_loops_and_native_key_folding_reproduce_all_298_ids() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     let rows = rows();
     for i in (1..596).step_by(2) {
         let row = &rows[i];
@@ -559,9 +570,9 @@ fn recognized_loops_and_native_key_folding_reproduce_all_298_ids() {
             num(row, "seed") as u32
         });
         let key = fold(&code, setup.helper, setup.base, seed).unwrap();
-        let decoded: Vec<_> = constant_bytes(literal.cipher, literal.length)
+        let decoded: Vec<_> = constant_bytes(file, literal.cipher, literal.length)
             .into_iter()
-            .zip(constant_bytes(key, literal.length))
+            .zip(constant_bytes(file, key, literal.length))
             .map(|(a, b)| a ^ b)
             .collect();
         assert_eq!(decoded, row["text"].as_str().unwrap().as_bytes(), "row {i}");
@@ -569,7 +580,8 @@ fn recognized_loops_and_native_key_folding_reproduce_all_298_ids() {
 }
 #[test]
 fn every_required_loop_and_outline_instruction_rejects_mutation() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let mut bytes = original.bytes.to_vec();
     let mut checked = 0;
     for i in (1..596).step_by(2) {
@@ -619,7 +631,8 @@ fn every_required_loop_and_outline_instruction_rejects_mutation() {
 
 #[test]
 fn loops_reject_wrong_xor_bounds_branches_copy_slots_and_consumer_lengths() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let rows = rows();
     let start = num(&rows[1], "call") + 4;
     let body = branch_target(&original, start + 24).unwrap();
@@ -661,7 +674,8 @@ fn loops_reject_wrong_xor_bounds_branches_copy_slots_and_consumer_lengths() {
 }
 #[test]
 fn inline_loops_require_same_frame_buffer_and_exact_consumer_length() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let start = num(&rows()[593], "call") + 4;
     let mut bytes = original.bytes.to_vec();
     for (pc, replacement) in [
@@ -691,7 +705,8 @@ fn inline_loops_require_same_frame_buffer_and_exact_consumer_length() {
 }
 #[test]
 fn loops_fail_closed_on_truncation_alignment_and_address_overflow() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let rows = rows();
     for ordinal in [1, 593, 595] {
         let start = num(&rows[ordinal], "call") + 4;
@@ -716,8 +731,8 @@ fn loops_fail_closed_on_truncation_alignment_and_address_overflow() {
     }
 }
 
-pub(super) fn arm_slice() -> (&'static [u8], u64) {
-    let Object::Mach(Mach::Fat(fat)) = Object::parse(*FILE).unwrap() else {
+pub(super) fn arm_slice(file: &'static [u8]) -> (&'static [u8], u64) {
+    let Object::Mach(Mach::Fat(fat)) = Object::parse(file).unwrap() else {
         panic!("fat")
     };
     let arch = fat
@@ -726,13 +741,14 @@ pub(super) fn arm_slice() -> (&'static [u8], u64) {
         .find(|a| a.cputype == goblin::mach::constants::cputype::CPU_TYPE_ARM64)
         .unwrap();
     (
-        &FILE[arch.offset as usize..(arch.offset + arch.size) as usize],
+        &file[arch.offset as usize..(arch.offset + arch.size) as usize],
         arch.offset.into(),
     )
 }
 #[test]
 fn runtime_arm_extraction_preserves_exact_thin_and_fat_spans() {
-    let (bytes, slice_base) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let (bytes, slice_base) = arm_slice(file);
     let Object::Mach(Mach::Binary(m)) = Object::parse(bytes).unwrap() else {
         panic!("arm")
     };
@@ -771,9 +787,10 @@ fn runtime_arm_extraction_preserves_exact_thin_and_fat_spans() {
 }
 #[test]
 fn runtime_rejects_missing_constants_and_bad_text_without_suppressing_other_literals() {
-    let code = code();
+    let Some(file) = specimen() else { return };
+    let code = code(file);
     assert!(extract(&code, &[], 0, 4).is_empty());
-    let (bytes, _) = arm_slice();
+    let (bytes, _) = arm_slice(file);
     let mut changed = bytes.to_vec();
     let rows = rows();
     for i in [593, 595] {
@@ -807,7 +824,8 @@ fn runtime_rejects_missing_constants_and_bad_text_without_suppressing_other_lite
 }
 #[test]
 fn public_pipeline_recovers_297_arm_ids_without_an_x86_slice() {
-    let (bytes, _) = arm_slice();
+    let Some(file) = specimen() else { return };
+    let (bytes, _) = arm_slice(file);
     let opts = crate::ExtractOptions::new(4)
         .with_garbage_filter(true)
         .with_caller_provides_symbols(true);
@@ -836,7 +854,8 @@ fn benign_swift_webview_has_no_pointer_xor_matches() {
 /// resolves the same seed through the new register.
 #[test]
 fn saved_seed_register_renames_resolve_the_same_seed() {
-    let original = code();
+    let Some(file) = specimen() else { return };
+    let original = code(file);
     let mut renamed = 0;
     for row in rows() {
         let found = setup(&original, num(&row, "call")).unwrap();

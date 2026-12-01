@@ -9,6 +9,10 @@ set -eu
 
 rev=${1:-HEAD}
 root=$(git rev-parse --show-toplevel)
+# Both trees read the same malware corpus: the checkout beside this one
+# unless HOSTILE_CORPUS names another.
+HOSTILE_CORPUS=${HOSTILE_CORPUS:-$(dirname "$root")/hostile-corpus}
+export HOSTILE_CORPUS
 out="$root/target/golden-diff"
 tree="$out/base-src"
 
