@@ -775,9 +775,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.267"
+version = "2.1.268"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41badd9c120917987e15fc27477d50af1a0b906c856ac270ea7bcaf4f04fb0b1"
+checksum = "41c5590d81b765c004bd1e082464d2b3a226b6d3777f345e57d9ef62c80d666c"
 dependencies = [
  "psl-types",
 ]
@@ -938,9 +938,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures",
@@ -1172,7 +1172,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter"
 version = "0.28.0"
-source = "git+https://github.com/tstromberg/tree-sitter#9968d77533761efd612c0102b3905cee4d10afb0"
+source = "git+https://github.com/tstromberg/tree-sitter#3d9fee3dac907a906af41068b6573e5c9fc2856c"
 dependencies = [
  "cc",
  "regex",
@@ -1183,7 +1183,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-language"
 version = "0.1.8"
-source = "git+https://github.com/tstromberg/tree-sitter#9968d77533761efd612c0102b3905cee4d10afb0"
+source = "git+https://github.com/tstromberg/tree-sitter#3d9fee3dac907a906af41068b6573e5c9fc2856c"
 
 [[package]]
 name = "tree-sitter-lua"
