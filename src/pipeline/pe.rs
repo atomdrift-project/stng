@@ -139,6 +139,7 @@ pub(super) fn scan<'d>(
     strings.extend(stack_strings);
     if opts.xor_scans() && !is_go_binary && !opts.is_cancelled() {
         strings.extend(xor::pe_decoder::extract(pe, data, min_length));
+        strings.extend(xor::stack_key::extract(pe, data, min_length));
     }
 
     // Recover imports/exports from the PE directories — names behind RVA

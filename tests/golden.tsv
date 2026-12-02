@@ -22,6 +22,8 @@ symbols_provided	corpus/macho/xor_fat_dropper.macho	452	9a92cf01b5f199bf	Heurist
 symbols_provided	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2
 symbols_provided	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 symbols_provided	corpus/pe/goodboy-stage-01.exe	583	1acc4d18a0e4dde1	RawScan=367 StackString=2 Structure=128 WideString=86
+symbols_provided	corpus/pe/protopterus_2024.exe	469	dcb030fbfaa0964b	Base64Decode=1 RawScan=333 StackString=44 WideString=18 XorDecode=71 XorStackPair=2
+symbols_provided	corpus/pe/protopterus_2026.exe	359	4611ac238b33add5	RawScan=261 StackString=14 WideString=23 XorDecode=60 XorStackPair=1
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/threadracer.exe	723	1d53850eafa49196	RawScan=528 Structure=1 WideString=194
 symbols_provided	corpus/pe/wizardnet_downloader.dll	3291	806cee964074ec19	RawScan=2292 Structure=1 WideString=998
@@ -109,6 +111,8 @@ default	corpus/macho/xor_fat_dropper.macho	642	4d1dff930be18dcb	Heuristic=92 Raw
 default	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2
 default	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 default	corpus/pe/goodboy-stage-01.exe	1850	c59a153ecf326474	RawScan=1326 StackString=2 Structure=128 WideString=394
+default	corpus/pe/protopterus_2024.exe	1125	ac970f69a5ac24e4	Base64Decode=1 RawScan=1002 StackString=70 Structure=10 WideString=33 XorStackPair=9
+default	corpus/pe/protopterus_2026.exe	936	8d95df3dce24a49e	RawScan=846 StackString=35 Structure=11 WideString=39 XorStackPair=5
 default	corpus/pe/sorry_ransomware.exe	2997	458881f07475830a	RawScan=2325 StackString=8 Structure=656 WideString=8
 default	corpus/pe/threadracer.exe	2396	f745a2c797785900	RawScan=1871 Structure=2 WideString=522 XorStackPair=1
 default	corpus/pe/wizardnet_downloader.dll	8010	ed47e63b807f6134	RawScan=6560 Structure=10 WideString=1440

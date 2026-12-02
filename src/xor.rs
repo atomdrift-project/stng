@@ -19,6 +19,7 @@ pub(crate) mod pe_decoder;
 pub(crate) mod pointer;
 pub(crate) mod repeating_pe;
 mod scan;
+pub(crate) mod stack_key;
 mod validate;
 
 // What the pipeline and lib.rs use.
