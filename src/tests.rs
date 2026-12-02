@@ -117,6 +117,21 @@ fn unclaimed_raw_strings_drops_short_gaps_between_literals() {
 }
 
 #[test]
+fn unclaimed_raw_strings_ignores_heuristic_and_decoded_spans() {
+    // A heuristic word fragment and a decoded string at its source's offset
+    // say nothing about literal boundaries, so the run survives whole.
+    let run = "called `Result::unwrap()` on an `Err` value";
+    let raw = vec![at(run, 0x100, StringMethod::RawScan)];
+    let claimed = vec![
+        at("Result", 0x108, StringMethod::Heuristic),
+        at("decoded text", 0x100, StringMethod::Base64Decode),
+    ];
+    let got = unclaimed_raw_strings(raw, &claimed, 4);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].value, run);
+}
+
+#[test]
 fn a_decoded_string_is_kept_beside_its_source() {
     let source = "aHR0cDovL2V2aWwuZXhhbXBsZS5jb20vcGF5bG9hZC5zaA==";
     let strings = crate::extract_strings_with_options(

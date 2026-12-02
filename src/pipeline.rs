@@ -475,6 +475,11 @@ pub(crate) fn passes_garbage_filter(s: &ExtractedString, code_ranges: &[Range<us
 /// URL included. Instead each raw run is cut around the claimed byte spans and
 /// only the unclaimed pieces of at least `min_length` bytes are returned. Runs
 /// whose value a pass already produced are dropped outright.
+///
+/// Only boundary-backed strings cut a run. Heuristic hits are word fragments
+/// (`Result` out of ``called `Result::unwrap()` ``), and decoded strings carry
+/// their source's offset, not their own extent; cutting around either would
+/// shred the literal it sits in.
 pub(crate) fn unclaimed_raw_strings(
     raw: Vec<ExtractedString>,
     claimed: &[ExtractedString],
@@ -483,7 +488,11 @@ pub(crate) fn unclaimed_raw_strings(
     let known: HashSet<&str> = claimed.iter().map(|s| s.value.as_str()).collect();
     let span =
         |s: &ExtractedString| s.data_offset..s.data_offset.saturating_add(s.value.len() as u64);
-    let mut spans: Vec<Range<u64>> = claimed.iter().map(span).collect();
+    let mut spans: Vec<Range<u64>> = claimed
+        .iter()
+        .filter(|s| s.method != StringMethod::Heuristic && !s.method.decodes_a_string())
+        .map(span)
+        .collect();
     spans.sort_unstable_by_key(|r| (r.start, r.end));
     let longest = spans.iter().map(|r| r.end - r.start).max().unwrap_or(0);
 

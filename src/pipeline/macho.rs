@@ -1,6 +1,8 @@
 //! Mach-O: thin and universal binaries.
 
-use super::{Scan, extend_unclaimed, extract_stack_strings_from_ranges, merge_imports};
+use super::{
+    Scan, extend_unclaimed, extract_stack_strings_from_ranges, merge_imports, unclaimed_raw_strings,
+};
 use crate::binary::{
     self, collect_macho_section_info, macho_go_skip_ranges, macho_has_go_sections,
     macho_section_names,
@@ -72,9 +74,13 @@ fn extend_with_section_scan(
     min_length: usize,
     segments: &[String],
     section_info: &[binary::SectionInfo],
+    packed_literals: bool,
 ) {
     let mut candidates = scan_macho_sections(data, min_length, segments, section_info);
     candidates.extend(extract_raw_strings(data, min_length, segments, &[]));
+    if packed_literals {
+        candidates = unclaimed_raw_strings(candidates, strings, min_length);
+    }
     dedup_by_value(&mut candidates);
     extend_unclaimed(strings, candidates);
 }
@@ -116,8 +122,18 @@ pub(super) fn scan_thin<'d>(
         // Thin binary: the slice is the whole file, so no slice base.
         strings.extend(extractor.extract_macho(macho, 0));
         // Same fallback an unknown Mach-O gets (see below): the Rust
-        // passes only cover the literals Rust code names.
-        extend_with_section_scan(&mut strings, data, min_length, &segments, &section_info);
+        // passes only cover the literals Rust code names. rustc packs
+        // `&str` literals back to back, so raw runs are cut around the
+        // sliced ones; offset dedup would otherwise drop every run that
+        // starts at a literal, unreferenced text after it included.
+        extend_with_section_scan(
+            &mut strings,
+            data,
+            min_length,
+            &segments,
+            &section_info,
+            true,
+        );
     } else {
         // Unknown Mach-O (C/C++/Objective-C/asm). The targeted extractor,
         // then an unconditional per-section
@@ -135,7 +151,14 @@ pub(super) fn scan_thin<'d>(
         // outside any enumerated section (__LINKEDIT, padding, minimal
         // layouts). Merge by value: the section-tagged copy wins and
         // nothing already held by the targeted extractor is duped.
-        extend_with_section_scan(&mut strings, data, min_length, &segments, &section_info);
+        extend_with_section_scan(
+            &mut strings,
+            data,
+            min_length,
+            &segments,
+            &section_info,
+            false,
+        );
     }
     if !is_go_binary {
         // Capture opacity before adding instruction-derived stack
@@ -268,7 +291,9 @@ pub(super) fn scan_fat<'d>(
     if !is_go {
         let raw = extract_raw_strings(data, min_length, &segments, &[]);
         if is_rust {
-            extend_unclaimed(&mut strings, raw);
+            // Cut around packed literals; see the thin branch.
+            let fresh = unclaimed_raw_strings(raw, &strings, min_length);
+            extend_unclaimed(&mut strings, fresh);
         } else {
             strings.extend(raw);
         }
