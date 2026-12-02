@@ -172,6 +172,7 @@ fn print_string(out: &mut impl Write, s: &ExtractedString, style: &Style) -> io:
             | StringMethod::Base32Decode
             | StringMethod::Base85Decode
             | StringMethod::Rot13Base64Decode
+            | StringMethod::Base64KeystreamDecode
             | StringMethod::HexDecode
             | StringMethod::UrlDecode
             | StringMethod::UnicodeEscapeDecode

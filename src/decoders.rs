@@ -5,12 +5,14 @@
 
 mod base64_text;
 mod embedded;
+mod keystream;
 
 use crate::{ExtractedString, StringKind, StringMethod};
 pub(crate) use base64_text::decode_base64_strings;
 use base64_text::is_likely_base64;
 use data_encoding::{BASE32, BASE32_NOPAD};
 pub(crate) use embedded::{extract_embedded_base64, extract_embedded_hex};
+pub(crate) use keystream::decode_keystream_strings;
 use rayon::prelude::*;
 
 /// Minimum length for base64 strings to attempt decoding.

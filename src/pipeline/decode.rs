@@ -3,7 +3,8 @@
 
 use crate::{ExtractedString, StringMethod, classifier, decoders, fuzzy_base64, par};
 
-/// Apply every string decoder (base64, embedded base64, fuzzy base64, base32,
+/// Apply every string decoder (base64, shared-keystream base64 tables,
+/// embedded base64, fuzzy base64, base32,
 /// base85, ROT13-base64, hex, URL, and unicode-escape) to already-extracted
 /// strings and return
 /// the newly decoded results.
@@ -35,6 +36,7 @@ pub(crate) fn decode(strings: &[ExtractedString], rot13: Rot13) -> Vec<Extracted
         split,
         [
             &|| decoders::decode_base64_strings(strings),
+            &|| decoders::decode_keystream_strings(strings),
             &|| decoders::extract_embedded_base64(strings),
             &|| fuzzy_base64::extract_fuzzy_base64(strings),
             &|| decoders::decode_base32_strings(strings),

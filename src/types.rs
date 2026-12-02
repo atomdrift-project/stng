@@ -354,6 +354,9 @@ pub enum StringMethod {
     CfmlDecode,
     /// Found via Go pclntab (program counter line table) symbol extraction
     PclntabSymbol,
+    /// Found via base64 decoding then XOR with a keystream shared by a whole
+    /// table of strings (see `decoders::keystream`)
+    Base64KeystreamDecode,
 }
 
 impl StringMethod {
@@ -386,6 +389,10 @@ impl StringMethod {
 
             Self::Heuristic => 1,
             Self::RawScan | Self::Base64ObfuscatedDecode => 0,
+
+            // Above plain base64: the keystream decode of a token supersedes
+            // the noise the base64 decoder reads from the same bytes.
+            Self::Base64KeystreamDecode => 4,
         }
     }
 
@@ -403,6 +410,7 @@ impl StringMethod {
                 | Self::UrlDecode
                 | Self::UnicodeEscapeDecode
                 | Self::ScriptDecode
+                | Self::Base64KeystreamDecode
         )
     }
 
@@ -414,6 +422,7 @@ impl StringMethod {
             Self::XorDecode | Self::XorStackPair | Self::XorRepeatingKey => "xor",
             Self::Base64ObfuscatedDecode => "b64+obf",
             Self::Base64Decode => "b64",
+            Self::Base64KeystreamDecode => "b64+ks",
             Self::HexDecode => "hex",
             Self::UrlDecode => "url",
             Self::UnicodeEscapeDecode => "unicode",

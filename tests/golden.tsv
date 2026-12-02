@@ -16,6 +16,7 @@ symbols_provided	corpus/macho/go_reflection_tags_minirat.macho	13774	5ec79512070
 symbols_provided	corpus/macho/go_reflection_tags_minirat_arm64.macho	13191	e11ca9a17aee54a8	Base64Decode=4 Heuristic=4 InstructionPattern=1861 PclntabSymbol=9557 RawScan=535 SpacedAscii=1 Structure=1229
 symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7110	4b0195413c208699	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 Structure=618 XorDecode=188
 symbols_provided	corpus/macho/rust_heap_xor_installer_universal.macho	16250	0c20cce1ecba19ee	Heuristic=6740 InstructionPattern=480 RawScan=2980 Structure=5345 UrlDecode=1 XorDecode=704
+symbols_provided	corpus/macho/swift_keystream_hijacker_universal.macho	2742	2eb6e99c276ab96b	Base64Decode=2 Base64KeystreamDecode=188 RawScan=2409 Structure=143
 symbols_provided	corpus/macho/wallet_report_objc	70	f3a178bb43ee55bc	RawScan=70
 symbols_provided	corpus/macho/xor_fat_dropper.macho	452	9a92cf01b5f199bf	Heuristic=60 RawScan=197 StackString=2 XorDecode=193
 symbols_provided	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2
@@ -102,6 +103,7 @@ default	corpus/macho/go_reflection_tags_minirat.macho	21134	2c7d64de85c7f8f8	Bas
 default	corpus/macho/go_reflection_tags_minirat_arm64.macho	17759	6c2b3fc89afe80c1	Base64Decode=4 Heuristic=4 InstructionPattern=2235 PclntabSymbol=9560 RawScan=4724 SpacedAscii=5 Structure=1227
 default	corpus/macho/libffmpeg_3cx_x64_xor	14628	77e181aaa4ad88ec	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12979 SpacedAscii=15 Structure=618
 default	corpus/macho/rust_heap_xor_installer_universal.macho	29264	7d7e1bf36faad1e5	Heuristic=8460 InstructionPattern=540 RawScan=13950 SpacedAscii=1 Structure=5608 UrlDecode=1 XorDecode=704
+default	corpus/macho/swift_keystream_hijacker_universal.macho	3192	2f623b4ff622214e	Base64KeystreamDecode=193 RawScan=2856 Structure=143
 default	corpus/macho/wallet_report_objc	77	d2861e71997da54b	RawScan=77
 default	corpus/macho/xor_fat_dropper.macho	642	4d1dff930be18dcb	Heuristic=92 RawScan=355 StackString=2 XorDecode=193
 default	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2

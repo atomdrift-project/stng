@@ -583,14 +583,6 @@ fn dominated_by_one_char(s: &str) -> bool {
     max_count * 2 > char_count
 }
 
-/// Judge a speculative XOR decode: [`Verdict::Reject`], or keep it with the
-/// evidence it carries.
-///
-/// Evidence is usually the classifier's kind, but a known indicator the
-/// classifier has no kind for (a Windows API or DLL name, a locale list, a
-/// credential or browser word) counts as `SuspiciousPath` or `ShellCmd`. The
-/// scan's own trimming, overlap and English-shape checks key on evidence;
-/// [`report_kinds`] gives the strings it keeps their reported kinds.
 /// The opening of each OpenSSH public-key line: its key type, a space, and
 /// the Base64 characters fixed by the blob's first field, which repeats that
 /// type length-prefixed (`AAAAC3NzaC1lZDI1NTE5` is `\0\0\0\x0bssh-ed25519`).
@@ -613,6 +605,14 @@ fn has_ssh_public_key(s: &str) -> bool {
         && SSH_PUBLIC_KEY_OPENINGS.iter().any(|p| s.contains(p))
 }
 
+/// Judge a speculative XOR decode: [`Verdict::Reject`], or keep it with the
+/// evidence it carries.
+///
+/// Evidence is usually the classifier's kind, but a known indicator the
+/// classifier has no kind for (a Windows API or DLL name, a locale list, a
+/// credential or browser word) counts as `SuspiciousPath` or `ShellCmd`. The
+/// scan's own trimming, overlap and English-shape checks key on evidence;
+/// [`report_kinds`] gives the strings it keeps their reported kinds.
 pub(crate) fn classify_xor_string(s: &str) -> Verdict {
     // Several rules below need the classifier's verdict; compute it once, and
     // only on paths that ask.
