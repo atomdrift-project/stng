@@ -171,3 +171,27 @@ fn repetitive_auth_text_yields_no_xor_strings() {
         "repetitive benign auth text must not auto-detect an XOR key"
     );
 }
+
+/// A decoded OpenSSH public key is kept: the blob fails every linguistic
+/// test, so only its self-checking opening admits it.
+#[test]
+fn ssh_public_key_lines_are_kept() {
+    use super::{Verdict, classify_xor_string};
+    use crate::StringKind;
+    for line in [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPgXUSrO9z6UTnzBT9Cu9BL1tKMs72Iqol12OZEYbuFG",
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7vbqajDRETkqvAGZqRGKMq3bPd root@host",
+    ] {
+        assert!(
+            matches!(
+                classify_xor_string(line),
+                Verdict::Keep(Some(StringKind::Base64))
+            ),
+            "{line}"
+        );
+    }
+    // The type named without its length-prefixed echo is not a key.
+    assert!(!super::has_ssh_public_key(
+        "ssh-ed25519 AAAAxQzWv9kLmT3pR7bN"
+    ));
+}

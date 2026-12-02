@@ -219,6 +219,34 @@ fn extract_custom_xor_strings_filtered_with_exclusions(
 /// Bytes on each side of a validated key that its region decodes.
 const REGION_RADIUS: usize = 4096;
 
+/// The strings within [`REGION_RADIUS`] of `around` that decode under the
+/// single-byte `key`, as a file-wide pass would find them there.
+///
+/// One anchored string proves a key where it sits, but not across the file,
+/// so it earns no file-wide pass. Its neighbours still share its key: a
+/// compile-time XOR table keeps its entries together, and an entry with no
+/// trigger pattern of its own (an operator's SSH key beside a `/bin/sh`
+/// entry) is reached only through its table. Decoding the region costs one
+/// pass over at most `2 * REGION_RADIUS` bytes.
+pub(crate) fn single_byte_region_strings(
+    data: &[u8],
+    key: u8,
+    min_length: usize,
+    around: usize,
+) -> Vec<ExtractedString> {
+    let start = around.saturating_sub(REGION_RADIUS);
+    let end = around.saturating_add(REGION_RADIUS).min(data.len());
+    let Some(region) = data.get(start..end) else {
+        return Vec::new();
+    };
+    let mut found =
+        single_byte_xor_strings(region, key, min_length, &Excluded::new(std::iter::empty()));
+    for s in &mut found {
+        s.data_offset += start as u64;
+    }
+    found
+}
+
 /// Caller-excluded byte ranges.
 pub(super) type Excluded = crate::binary::RangeSet;
 

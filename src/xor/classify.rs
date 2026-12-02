@@ -591,6 +591,28 @@ fn dominated_by_one_char(s: &str) -> bool {
 /// credential or browser word) counts as `SuspiciousPath` or `ShellCmd`. The
 /// scan's own trimming, overlap and English-shape checks key on evidence;
 /// [`report_kinds`] gives the strings it keeps their reported kinds.
+/// The opening of each OpenSSH public-key line: its key type, a space, and
+/// the Base64 characters fixed by the blob's first field, which repeats that
+/// type length-prefixed (`AAAAC3NzaC1lZDI1NTE5` is `\0\0\0\x0bssh-ed25519`).
+/// The repetition makes a match self-checking. The blob fails every
+/// linguistic test, so a decoded key, an operator's backdoor login, is
+/// otherwise rejected as noise.
+const SSH_PUBLIC_KEY_OPENINGS: &[&str] = &[
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5",
+    "ssh-rsa AAAAB3NzaC1y",
+    "ssh-dss AAAAB3NzaC1k",
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAy",
+    "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAz",
+    "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1",
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t",
+];
+
+/// Whether `s` holds an OpenSSH public-key line.
+fn has_ssh_public_key(s: &str) -> bool {
+    memchr::memmem::find(s.as_bytes(), b" AAAA").is_some()
+        && SSH_PUBLIC_KEY_OPENINGS.iter().any(|p| s.contains(p))
+}
+
 pub(crate) fn classify_xor_string(s: &str) -> Verdict {
     // Several rules below need the classifier's verdict; compute it once, and
     // only on paths that ask.
@@ -609,6 +631,9 @@ pub(crate) fn classify_xor_string(s: &str) -> Verdict {
         || WIN_API_NAMES.iter().any(|api| s.contains(api))
     {
         return Verdict::Keep(Some(StringKind::SuspiciousPath));
+    }
+    if has_ssh_public_key(s) {
+        return Verdict::Keep(Some(StringKind::Base64));
     }
 
     // EARLY REJECTION: Check for partial/failed XOR decodes before any classification.

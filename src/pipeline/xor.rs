@@ -78,10 +78,26 @@ pub(crate) fn scans_for_xor(data: &[u8], opts: &ExtractOptions) -> bool {
     opts.xor_key().is_some() || (opts.format_hint != FormatHint::Text && detect::is_binary(data))
 }
 
+/// Whether a lone decoded string of `kind` proves its key well enough to
+/// decode the region around it. A path, command or URL decodes from a
+/// trigger pattern only under the right key. A dotted number decodes under
+/// many: digits and dots survive keys that leave the bytes around them
+/// noise, and regions decoded around such hits ("101.1.11.1") held nothing
+/// but noise.
+fn proves_region_key(kind: Option<StringKind>) -> bool {
+    matches!(
+        kind,
+        Some(StringKind::SuspiciousPath | StringKind::ShellCmd | StringKind::Url)
+    )
+}
+
 /// The single-byte XOR pattern scan. A key that decodes two or more strings
 /// is in use throughout the file, so it gets a full extraction pass, which
 /// also finds strings with no trigger pattern (syscall names, log paths) and
-/// supersedes that key's pattern hits.
+/// supersedes that key's pattern hits. A key that decodes one string that
+/// [proves it](proves_region_key) gets that string's region decoded instead
+/// (see [`xor::single_byte_region_strings`]), which supersedes the hits it
+/// overlaps.
 pub(crate) fn single_byte_xor_scan(
     strings: &mut Vec<ExtractedString>,
     data: &[u8],
@@ -114,11 +130,31 @@ pub(crate) fn single_byte_xor_scan(
             full[usize::from(key)] = true;
         }
     }
-    strings.extend(
-        found
-            .into_iter()
-            .filter(|r| key_of(r).is_none_or(|k| !full[usize::from(k)])),
-    );
+    let mut regional: Vec<(u8, ExtractedString)> = Vec::new();
+    for r in found.iter().filter(|r| proves_region_key(r.kind)) {
+        let (Some(key), Ok(at)) = (key_of(r), usize::try_from(r.data_offset)) else {
+            continue;
+        };
+        if counts[usize::from(key)] == 1 && !xor::SKIP_XOR_KEYS.contains(&key) {
+            regional.extend(
+                xor::single_byte_region_strings(data, key, opts.xor_min_length, at)
+                    .into_iter()
+                    .map(|s| (key, s)),
+            );
+        }
+    }
+    // Single-byte decodes are as long as their source bytes.
+    let covered = |key: u8, at: u64| {
+        regional.iter().any(|(k, q)| {
+            *k == key && (q.data_offset..q.data_offset + q.value.len() as u64).contains(&at)
+        })
+    };
+    let rest: Vec<ExtractedString> = found
+        .into_iter()
+        .filter(|r| key_of(r).is_none_or(|k| !full[usize::from(k)] && !covered(k, r.data_offset)))
+        .collect();
+    strings.extend(regional.into_iter().map(|(_, s)| s));
+    strings.extend(rest);
 }
 
 /// Run XOR scanning and extend `strings` with any decoded results.
@@ -297,6 +333,53 @@ mod tests {
             &[],
         );
         assert!(skipped.is_empty(), "{skipped:?}");
+    }
+
+    /// A compile-time XOR table as a Linux implant builds one: each entry is
+    /// encoded under 0x5a and ended by a raw NUL, so the walk for encoded
+    /// terminators never starts. Only `lead` carries a trigger pattern;
+    /// `neighbour`, an SSH key whose two `Z`s encode as raw NULs, carries
+    /// none. Raw NUL padding fills the rest.
+    fn raw_nul_table(lead: &[u8], neighbour: &[u8]) -> Vec<u8> {
+        let mut data = vec![0u8; 0x800];
+        for (at, text) in [(0x400, lead), (0x440, neighbour)] {
+            for (i, &b) in text.iter().enumerate() {
+                data[at + i] = b ^ 0x5a;
+            }
+        }
+        data
+    }
+
+    const SSH_KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPgXUSrO9z6UTnzBT9Cu9BL1tKMs72Iqol12OZEYbuFG";
+
+    /// One anchored path proves its key for the table around it: the
+    /// neighbouring key decodes whole, its `Z`s rejoined.
+    #[test]
+    fn a_lone_anchored_path_decodes_its_table() {
+        let data = raw_nul_table(b"/tmp/.log/bin/sh", SSH_KEY.as_bytes());
+        let mut strings = Vec::new();
+        super::single_byte_xor_scan(&mut strings, &data, &ExtractOptions::new(4), false, &[]);
+        let values: Vec<&str> = strings.iter().map(|s| s.value.as_str()).collect();
+        assert!(values.contains(&SSH_KEY), "{values:?}");
+        assert!(values.contains(&"/tmp/.log/bin/sh"), "{values:?}");
+    }
+
+    /// A lone dotted number proves nothing: digits and dots decode under many
+    /// keys, so its neighbours stay encoded.
+    #[test]
+    fn a_lone_dotted_number_decodes_no_table() {
+        let data = raw_nul_table(b"200.115.173.83", SSH_KEY.as_bytes());
+        let mut strings = Vec::new();
+        super::single_byte_xor_scan(&mut strings, &data, &ExtractOptions::new(4), false, &[]);
+        assert!(
+            strings.iter().any(|s| s.value == "200.115.173.83"),
+            "{strings:?}"
+        );
+        assert!(
+            !strings.iter().any(|s| s.value.contains("ssh-ed25519")),
+            "{strings:?}"
+        );
     }
 
     /// The control: the same bytes do decode once XOR is on.
