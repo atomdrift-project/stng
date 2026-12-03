@@ -1,4 +1,5 @@
 symbols_provided	corpus/elf/brickstorm_linux_amd64	12296	1c7a86e43d7f61c2	InstructionPattern=2083 PclntabSymbol=8120 RawScan=491 Structure=1073 WideString=15 XorStackPair=514
+symbols_provided	corpus/elf/kaizen_arm	408	8cb2e212d18b8405	RawScan=332 UrlDecode=11 XorDecode=65
 symbols_provided	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 symbols_provided	corpus/elf/kworker_obfuscated_1	76	d79dd737cf88ae98	RawScan=69 StackString=6 WideString=1
 symbols_provided	corpus/elf/overlay_crypter_loader_xor	504	337e588bdea004cd	RawScan=498 StackString=1 XorDecode=5
@@ -26,6 +27,7 @@ symbols_provided	corpus/pe/protopterus_2024.exe	469	dcb030fbfaa0964b	Base64Decod
 symbols_provided	corpus/pe/protopterus_2026.exe	359	4611ac238b33add5	RawScan=261 StackString=14 WideString=23 XorDecode=60 XorStackPair=1
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/threadracer.exe	723	1d53850eafa49196	RawScan=528 Structure=1 WideString=194
+symbols_provided	corpus/pe/winsock_xor_table.dll	81	971e49e6ed4aca39	RawScan=61 XorDecode=20
 symbols_provided	corpus/pe/wizardnet_downloader.dll	3291	806cee964074ec19	RawScan=2292 Structure=1 WideString=998
 symbols_provided	corpus/pe/zyravpn_tun2socks.exe	24232	28cc6f94e09c7dd2	InstructionPattern=3747 PclntabSymbol=18501 RawScan=182 StackString=47 Structure=1740 WideString=15
 symbols_provided	corpus/script/batch-cp708-powershell-dropper-db9.bat	8	708d3f8415688963	RawScan=8
@@ -88,6 +90,7 @@ symbols_provided	testdata/rust_elf/linux_amd64	341	c474f711e76d4f3e	InstructionP
 symbols_provided	testdata/script/jso-inert-permutation.js	6	9fb7ffb934ffee4b	RawScan=4 ScriptDecode=1 UnicodeEscapeDecode=1
 symbols_provided	testdata/script/vbscript-encode.asp	3	1ddec79a3ff8ac57	RawScan=2 ScriptDecode=1
 default	corpus/elf/brickstorm_linux_amd64	18162	443f08c58d2c49f4	InstructionPattern=2497 PclntabSymbol=8123 RawScan=5765 SpacedAscii=3 Structure=1073 WideString=73 XorStackPair=628
+default	corpus/elf/kaizen_arm	403	d828662fab958ba5	RawScan=391 SpacedAscii=1 UrlDecode=11
 default	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 default	corpus/elf/kworker_obfuscated_1	91	496303b7be99d04c	RawScan=81 StackString=7 Structure=2 WideString=1
 default	corpus/elf/overlay_crypter_loader_xor	2772	6d2dd998ae9c988c	RawScan=2770 StackString=1 WideString=1
@@ -115,6 +118,7 @@ default	corpus/pe/protopterus_2024.exe	1125	ac970f69a5ac24e4	Base64Decode=1 RawS
 default	corpus/pe/protopterus_2026.exe	936	8d95df3dce24a49e	RawScan=846 StackString=35 Structure=11 WideString=39 XorStackPair=5
 default	corpus/pe/sorry_ransomware.exe	2997	458881f07475830a	RawScan=2325 StackString=8 Structure=656 WideString=8
 default	corpus/pe/threadracer.exe	2396	f745a2c797785900	RawScan=1871 Structure=2 WideString=522 XorStackPair=1
+default	corpus/pe/winsock_xor_table.dll	146	389ef71652c4ef11	RawScan=145 Structure=1
 default	corpus/pe/wizardnet_downloader.dll	8010	ed47e63b807f6134	RawScan=6560 Structure=10 WideString=1440
 default	corpus/pe/zyravpn_tun2socks.exe	25867	b46c0a70677d2617	InstructionPattern=4230 PclntabSymbol=18904 RawScan=863 SpacedAscii=3 StackString=55 Structure=1739 WideString=73
 default	corpus/script/batch-cp708-powershell-dropper-db9.bat	8	708d3f8415688963	RawScan=8

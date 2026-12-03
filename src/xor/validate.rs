@@ -33,13 +33,17 @@ pub(crate) fn is_printable_char(b: u8) -> bool {
 /// or the lone NUL between two packed C strings, which under key 0x26 would
 /// otherwise read `/tmp/.b&/proc/self/exe`.
 pub(crate) fn nul_ends_string(data: &[u8], i: usize, key: u8) -> bool {
-    let joins_words =
-        key.is_ascii_alphanumeric() || matches!(key, b'.' | b'/' | b'\\' | b'-' | b'_' | b':');
     let alnum_at = |j: usize| {
         data.get(j)
             .is_some_and(|&b| b != 0 && (b ^ key).is_ascii_alphanumeric())
     };
-    !(joins_words && i > 0 && alnum_at(i - 1) && alnum_at(i + 1))
+    !(joins_words(key) && i > 0 && alnum_at(i - 1) && alnum_at(i + 1))
+}
+
+/// Whether `key` is a byte a word holds: a word character or a joiner. Only
+/// under such a key can a raw NUL be plaintext.
+pub(crate) fn joins_words(key: u8) -> bool {
+    key.is_ascii_alphanumeric() || matches!(key, b'.' | b'/' | b'\\' | b'-' | b'_' | b':')
 }
 
 /// Whether `raw` already reads as text (NULs aside). Such bytes are plaintext,

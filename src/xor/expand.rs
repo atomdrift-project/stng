@@ -513,6 +513,9 @@ pub(crate) fn expand_xor_string(
     }
 }
 
+/// Shortest run of one character [`trim_low_entropy`] takes for padding.
+const MIN_PADDING_RUN: usize = 3;
+
 /// Trim low-entropy prefix/suffix from a string (XOR artifacts from padding).
 /// Returns the trimmed string slice and the number of bytes trimmed from the start.
 pub(crate) fn trim_low_entropy(s: &str) -> (&str, usize) {
@@ -527,8 +530,9 @@ pub(crate) fn trim_low_entropy(s: &str) -> (&str, usize) {
     while start < bytes.len() && bytes[start] == first_byte {
         start += 1;
     }
-    // Only trim if we found a run of 2+ identical chars
-    if start < 2 {
+    // A doubled character is ordinary text ("ssh-rsa", "kernel32.dll", which
+    // was reported as "kernel32.d"); padding runs longer.
+    if start < MIN_PADDING_RUN {
         start = 0;
     }
 
@@ -539,8 +543,7 @@ pub(crate) fn trim_low_entropy(s: &str) -> (&str, usize) {
         while end > start && bytes[end - 1] == last_byte {
             end -= 1;
         }
-        // Only trim if we found a run of 2+ identical chars
-        if bytes.len() - end < 2 {
+        if bytes.len() - end < MIN_PADDING_RUN {
             end = bytes.len();
         }
     }

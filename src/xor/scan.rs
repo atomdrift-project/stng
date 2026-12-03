@@ -14,7 +14,9 @@ pub(crate) use rolling::extract_rolling_xor_with_known_plaintext;
 
 use super::SKIP_XOR_KEYS;
 use super::classify::{Verdict, classify_xor_string, clean_url_trailing_garbage};
-use super::validate::{has_known_path_prefix, is_valid_xor_string, nul_ends_string, reads_as_text};
+use super::validate::{
+    has_known_path_prefix, is_valid_xor_string, joins_words, nul_ends_string, reads_as_text,
+};
 use crate::classifier::classify_string;
 use crate::{ExtractedString, StringKind, StringMethod};
 use aho_corasick::AhoCorasick;
@@ -425,6 +427,8 @@ fn single_byte_xor_strings(
     excluded: &Excluded,
 ) -> Vec<ExtractedString> {
     let mut results = Vec::new();
+    // Source extent of each result, in step with `results`.
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
     let mut seen: HashSet<(u64, String)> = HashSet::new();
 
     // Decode the entire data with the XOR key
@@ -504,6 +508,7 @@ fn single_byte_xor_strings(
 
             if len < min_length {
                 if has_known_path_prefix(&s) && is_valid_xor_string(&s) {
+                    spans.push(cur_start..seg_end);
                     results.push(ExtractedString {
                         kind: classify_string(&s),
                         value: s,
@@ -525,6 +530,7 @@ fn single_byte_xor_strings(
                 } else {
                     s
                 };
+                spans.push(cur_start..seg_end);
                 results.push(ExtractedString {
                     value,
                     data_offset: offset,
@@ -536,7 +542,118 @@ fn single_byte_xor_strings(
         }
     }
 
+    results.extend(table_neighbours(data, key, &spans, excluded));
     results
+}
+
+/// Shortest table entry kept for standing beside a decoded string.
+const MIN_TABLE_ENTRY: usize = 4;
+
+/// Terminators and padding between two entries of one table, at most.
+const MAX_ENTRY_GAP: usize = 16;
+
+/// The entries beside each decoded string (`kept`, sorted source extents)
+/// that the length floor and the text heuristics passed over.
+///
+/// The floor and the heuristics judge a decode on its own, which is all a
+/// file-wide pass has for most of what it meets. A string table offers more:
+/// its entries stand one after another, each ended by a NUL, raw or encoded,
+/// and the strings already decoded prove the key where they sit. An import
+/// table hidden this way keeps `send` and `WSASend` beside `closesocket`, and
+/// a bot's kill list `moobot` beside `1337SoraLOADER`; none reads as English
+/// or reaches the floor. So from each decoded string the walk steps over
+/// terminators to the next entry and keeps it, until the shape breaks: a gap
+/// longer than [`MAX_ENTRY_GAP`], or an entry that no terminator ends.
+///
+/// Under a key that [`joins_words`] a raw NUL may be plaintext, so entries
+/// cannot be told from the pieces of a word and none are added. Nor is an
+/// entry whose bytes already [read as text](reads_as_text): a table often
+/// stands among plain strings, which a low key turns into more text
+/// ("advapi32.dll" under 0x02 is "cftcrk10,fnn").
+fn table_neighbours(
+    data: &[u8],
+    key: u8,
+    kept: &[std::ops::Range<usize>],
+    excluded: &Excluded,
+) -> Vec<ExtractedString> {
+    let mut found = Vec::new();
+    if joins_words(key) {
+        return found;
+    }
+    let ends = |i: usize| data[i] == 0 || data[i] == key;
+    let in_entry =
+        |i: usize| !ends(i) && ((data[i] ^ key).is_ascii_graphic() || data[i] ^ key == b' ');
+    let mut keep = |entry: std::ops::Range<usize>| {
+        let value: String = data[entry.clone()]
+            .iter()
+            .map(|&b| char::from(b ^ key))
+            .collect();
+        let alnum = value.bytes().filter(u8::is_ascii_alphanumeric).count();
+        if entry.len() >= MIN_TABLE_ENTRY
+            && alnum * 2 >= entry.len()
+            && !reads_as_text(&data[entry.clone()])
+            && !excluded.contains(entry.start)
+        {
+            found.push(ExtractedString {
+                kind: classify_string(&value),
+                value,
+                data_offset: entry.start as u64,
+                method: StringMethod::XorDecode,
+                ..Default::default()
+            });
+        }
+    };
+    // Everything below `walked` has been judged already.
+    let mut walked = 0;
+    for (i, span) in kept.iter().enumerate() {
+        // Backward, to the previous decoded string or the last walk's reach.
+        let mut at = span.start;
+        loop {
+            let gap_end = at;
+            while at > walked && gap_end - at <= MAX_ENTRY_GAP && ends(at - 1) {
+                at -= 1;
+            }
+            let entry_end = at;
+            while at > walked && in_entry(at - 1) {
+                at -= 1;
+            }
+            let whole = at > walked && ends(at - 1);
+            if entry_end == gap_end
+                || gap_end - entry_end > MAX_ENTRY_GAP
+                || at == entry_end
+                || !whole
+            {
+                break;
+            }
+            keep(at..entry_end);
+        }
+        // Forward, to the next decoded string.
+        let limit = kept.get(i + 1).map_or(data.len(), |next| next.start);
+        let mut at = span.end;
+        loop {
+            let gap_start = at;
+            while at < limit && at - gap_start <= MAX_ENTRY_GAP && ends(at) {
+                at += 1;
+            }
+            let entry_start = at;
+            while at < limit && in_entry(at) {
+                at += 1;
+            }
+            let whole = at < limit && ends(at);
+            if entry_start == gap_start
+                || entry_start - gap_start > MAX_ENTRY_GAP
+                || at == entry_start
+                || !whole
+            {
+                walked = walked.max(entry_start);
+                break;
+            }
+            keep(entry_start..at);
+            walked = at;
+        }
+        walked = walked.max(span.end);
+    }
+    found
 }
 
 fn is_printable_byte_for_file_xor(b: u8) -> bool {

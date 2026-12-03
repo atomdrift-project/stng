@@ -74,4 +74,5 @@ mod xor_fat_macho;
 mod xor_filtering;
 mod xor_no_overlaps;
 mod xor_realworld;
+mod xor_short_table_entries;
 mod zyravpn_tun2socks;

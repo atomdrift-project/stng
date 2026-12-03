@@ -833,3 +833,35 @@ fn a_table_needs_encoded_terminators() {
         .collect();
     assert!(!values.iter().any(|v| v.contains("homelab")), "{values:?}");
 }
+
+/// A doubled letter opens and closes plenty of words; only a longer run is
+/// padding.
+#[test]
+fn only_a_run_of_three_is_trimmed_as_padding() {
+    for (input, want, cut) in [
+        ("ws2_32.dll", "ws2_32.dll", 0),
+        ("ssh-rsa AAAAB3Nz", "ssh-rsa AAAAB3Nz", 0),
+        ("/bin/busybox kill", "/bin/busybox kill", 0),
+        ("zzzpayload.sh", "payload.sh", 3),
+        ("payload.shzzz", "payload.sh", 0),
+        ("&&&&/tmp/.x.sh&&&", "/tmp/.x.sh", 4),
+    ] {
+        assert_eq!(expand::trim_low_entropy(input), (want, cut), "{input}");
+    }
+}
+
+/// The name of a DLL loaded behind the import table, alone in its padding.
+/// It was reported as "ws2_32.d".
+#[test]
+fn an_anchored_dll_name_keeps_its_last_letters() {
+    let mut data = vec![0u8; 256];
+    for (i, b) in b"ws2_32.dll".iter().enumerate() {
+        data[64 + i] = b ^ 0xa5;
+    }
+    let found = extract_xor_strings(&data, 10, false);
+    let found: Vec<(u64, &str)> = found
+        .iter()
+        .map(|s| (s.data_offset, s.value.as_str()))
+        .collect();
+    assert_eq!(found, [(64, "ws2_32.dll")]);
+}
