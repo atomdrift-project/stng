@@ -48,6 +48,13 @@ pub(super) fn is_good_xor_key_candidate(s: &str, entropy: f64) -> bool {
         return false;
     }
 
+    // A message in words is text the binary prints, never a key: libc's
+    // "Required key not available" auto-detected as one, and its smeared
+    // copies over zero padding scored as five suspicious paths.
+    if is_phrase(s) {
+        return false;
+    }
+
     // High entropy threshold: > 3.5 bits per byte
     // This catches keys like "Moz&Wie;#t/6T!2y" (entropy ~4.0)
     // and "12GWAPCT1F0I1S14" (entropy ~3.5)
@@ -90,6 +97,23 @@ pub(super) fn is_good_xor_key_candidate(s: &str, entropy: f64) -> bool {
         .count();
     // Reject if more than 20% sequential
     sequential_count * 5 <= bytes.len()
+}
+
+/// Whether `s` is three or more words of letters, at least two of them
+/// lowercase: a sentence or message, as in "Inappropriate ioctl for device".
+fn is_phrase(s: &str) -> bool {
+    let words: Vec<&str> = s.split(' ').collect();
+    let word = |w: &&str| {
+        let w = w.trim_end_matches([',', '.', ';', ':', '!', '?']);
+        !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic() || b == b'\'')
+    };
+    words.len() >= 3
+        && words.iter().all(word)
+        && words
+            .iter()
+            .filter(|w| w.starts_with(|c: char| c.is_ascii_lowercase()))
+            .count()
+            >= 2
 }
 
 /// Score a candidate string as a potential XOR key.

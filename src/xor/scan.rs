@@ -113,6 +113,7 @@ pub(super) fn single_byte_xor_anchors(data: &[u8], wide: bool) -> Vec<(usize, u8
 /// * `enable_early_termination` - If true, stops after finding MAX_STRINGS_BEFORE_EARLY_TERMINATION.
 ///   Should be true for auto-detection (speeds up candidate testing) and false for user-provided
 ///   keys (ensures complete extraction).
+#[cfg(test)]
 pub(crate) fn extract_custom_xor_strings(
     data: &[u8],
     key: &[u8],
@@ -172,7 +173,7 @@ pub(crate) fn extract_custom_xor_strings_with_hints(
     )
 }
 
-fn extract_custom_xor_strings_filtered_with_exclusions(
+pub(super) fn extract_custom_xor_strings_filtered_with_exclusions(
     data: &[u8],
     key: &[u8],
     min_length: usize,

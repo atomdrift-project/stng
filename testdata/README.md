@@ -39,6 +39,7 @@ Small ELF executables.
 | File | SHA-256 | Origin |
 |---|---|---|
 | `elf/hello_linux_amd64` | `d21aef9e0e0b02408df4cd04da38466e5eaa584bef0aa9f810bfe2f3fa2c0dad` | *not recorded* |
+| `elf/static_kworker_diag` | `0fe51352cc50b6ef706a1699ef5988ead997b06323a21add6c26eef5e84ef16d` | benign control generated for atomdrift's rule tests (traits-dev `testdata/notable/generated/kworker-diag`): a static x86-64 ELF carrying libc's `strerror` table |
 
 ### garble/
 

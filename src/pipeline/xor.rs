@@ -223,7 +223,7 @@ pub(crate) fn apply_xor_scan(
         ));
     } else if opts.xor_scans() {
         let auto_key = if data.len() <= xor::MAX_AUTO_DETECT_SIZE {
-            xor::auto_detect_xor_key(data, strings, opts.xor_min_length)
+            xor::auto_detect_xor_key(data, strings, opts.xor_min_length, excluded_ranges)
         } else {
             None
         };

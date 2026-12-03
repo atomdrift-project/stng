@@ -570,6 +570,62 @@ fn rejects_weak_xor_key_candidates() {
     }
 }
 
+/// Messages the binary prints are no keys, however varied their letters;
+/// the first is libc's, which auto-detected as one in static Linux binaries.
+/// A key with spaces is still a key when its words are not words.
+#[test]
+fn rejects_messages_as_xor_key_candidates() {
+    for message in [
+        "Required key not available",
+        "Resource temporarily unavailable",
+        "Inappropriate ioctl for device",
+        "No buffer space available",
+        "handshake ok, crypt active",
+    ] {
+        let entropy = entropy(message.as_bytes());
+        assert!(
+            !is_good_xor_key_candidate(message, entropy),
+            "{message:?} is a message, not a key"
+        );
+    }
+    for key in ["k3y W1th sp4ce!x", "Moz&Wie;#t/6T!2y", "x9 Qz rT 7w!pL 2"] {
+        let entropy = entropy(key.as_bytes());
+        assert!(is_good_xor_key_candidate(key, entropy), "{key:?}");
+    }
+}
+
+/// Auto-detection's trial decodes skip the ranges the caller excludes (the
+/// executable sections), as the other XOR passes do: the same encoded
+/// strings are found outside them and not inside.
+#[test]
+fn auto_detection_skips_excluded_ranges() {
+    let key = b"fYztZORL5VNS7nCUH1ktn5UoJ8VSgaf";
+    let mut data = vec![0xffu8; 256];
+    for text in [
+        &b"osascript 2>&1 <<EOD"[..],
+        b"/Library/Ethereum/keystore",
+        b"screencapture -x -t %s",
+        b"/bin/sh -c 'curl http://example.invalid/x'",
+    ] {
+        data.extend(text.iter().zip(key.iter().cycle()).map(|(b, k)| b ^ k));
+        data.extend([0xff; 50]);
+    }
+    data.extend([0xff; 256]);
+    let candidates = [ExtractedString {
+        value: String::from_utf8_lossy(key).into_owned(),
+        data_offset: 0,
+        method: StringMethod::RawScan,
+        ..Default::default()
+    }];
+    let found = auto_detect_xor_key(&data, &candidates, 10, &[]);
+    assert_eq!(found.map(|(k, _, _)| k), Some(key.to_vec()));
+    let excluded = 256..data.len() - 256;
+    assert_eq!(
+        auto_detect_xor_key(&data, &candidates, 10, std::slice::from_ref(&excluded)),
+        None
+    );
+}
+
 #[test]
 fn entropy_tracks_byte_diversity() {
     // Test entropy calculation
@@ -642,7 +698,7 @@ fn auto_detect_needs_more_than_one_short_hit() {
     ];
 
     // Auto-detect should find the right key
-    let detected = auto_detect_xor_key(&xored, &candidates, 10);
+    let detected = auto_detect_xor_key(&xored, &candidates, 10, &[]);
 
     // One short URL is below the evidence threshold; detection on a
     // real sample is covered by tests/it/xor_realworld.rs.
@@ -699,7 +755,7 @@ fn detects_brew_agent_xor_key() {
     ];
 
     // Auto-detect should find the correct key
-    let detected = auto_detect_xor_key(&xored_data, &candidates, 10);
+    let detected = auto_detect_xor_key(&xored_data, &candidates, 10, &[]);
     assert!(
         detected.is_some(),
         "Should auto-detect XOR key from candidates"

@@ -37,6 +37,7 @@ symbols_provided	corpus/script/jso-permutation.js	7	e039fcf8d6bdf328	RawScan=4 S
 symbols_provided	corpus/script/npm-charcode-rot-packer.js	5	5ee34a682d61df4a	RawScan=1 ScriptDecode=4
 symbols_provided	corpus/script/vbscript-encoded-malformed-asp.asp	1885	e6586d3e4554bb27	RawScan=376 ScriptDecode=1509
 symbols_provided	testdata/elf/hello_linux_amd64	7611	04c1f98619030cb8	Base64Decode=1 InstructionPattern=917 PclntabSymbol=2977 RawScan=3066 Structure=650
+symbols_provided	testdata/elf/static_kworker_diag	111	8a03fef929a89d7d	RawScan=111
 symbols_provided	testdata/garble/garble_fresh_linux_amd64	10343	5f2cd196b1ba9ab4	Base64Decode=1 InstructionPattern=968 PclntabSymbol=8730 RawScan=182 Structure=460 XorStackPair=2
 symbols_provided	testdata/garble/garble_fresh_split1	11275	a327c2fabeadd0e3	Base64Decode=2 InstructionPattern=902 PclntabSymbol=9463 RawScan=489 Structure=419
 symbols_provided	testdata/garble/garble_linux_amd64_1	10239	1eb52f1746f43690	Base64Decode=2 InstructionPattern=968 PclntabSymbol=8642 RawScan=163 Structure=464
@@ -128,6 +129,7 @@ default	corpus/script/jso-permutation.js	8	afa4fb99465abddc	RawScan=5 ScriptDeco
 default	corpus/script/npm-charcode-rot-packer.js	5	5ee34a682d61df4a	RawScan=1 ScriptDecode=4
 default	corpus/script/vbscript-encoded-malformed-asp.asp	3740	b4b1bb280bced5b5	RawScan=2229 ScriptDecode=1509 SpacedAscii=2
 default	testdata/elf/hello_linux_amd64	16557	45e60bb3e9f74e3d	Base64Decode=1 InstructionPattern=1199 PclntabSymbol=2979 RawScan=11723 SpacedAscii=1 Structure=650 WideString=4
+default	testdata/elf/static_kworker_diag	143	4193610ce8a1eed9	RawScan=143
 default	testdata/garble/garble_fresh_linux_amd64	18183	5e283399e628b3b4	Base64Decode=1 InstructionPattern=1249 PclntabSymbol=8799 RawScan=7628 SpacedAscii=1 Structure=460 WideString=7 XorStackPair=38
 default	testdata/garble/garble_fresh_split1	15144	d6c9a85f6fa54c7d	Base64Decode=2 InstructionPattern=1180 PclntabSymbol=9528 RawScan=4014 SpacedAscii=1 Structure=419
 default	testdata/garble/garble_linux_amd64_1	17058	a827379c0d154fbe	Base64Decode=2 InstructionPattern=1249 PclntabSymbol=8701 RawScan=6599 SpacedAscii=1 Structure=464 WideString=7 XorStackPair=35

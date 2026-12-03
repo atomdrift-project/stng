@@ -149,3 +149,29 @@ fn finds_at_most_one_base85_in_rust_binary() {
         "Rust binary should have minimal base85 false positives, found {base85_count}"
     );
 }
+
+/// A static binary carries libc's error messages, and its zero padding
+/// decodes under any of them to smeared copies of the message. Under
+/// "Required key not available" those copies once scored as five suspicious
+/// paths, so the message was taken for a key and 49 "decoded" strings were
+/// reported. A message is no key candidate; nothing is XOR-decoded here.
+#[test]
+fn a_libc_message_is_not_taken_for_an_xor_key() {
+    let data = crate::common::bytes("testdata/elf/static_kworker_diag");
+    let opts = ExtractOptions::new(4)
+        .with_garbage_filter(true)
+        .with_xor(stng::XorMode::Auto);
+    let strings = extract_strings_with_options(&data, &opts);
+    assert!(
+        strings
+            .iter()
+            .any(|s| s.value == "Required key not available"),
+        "the message itself is still extracted"
+    );
+    let xor: Vec<&str> = strings
+        .iter()
+        .filter(|s| s.method == stng::StringMethod::XorDecode || s.kind == Some(StringKind::XorKey))
+        .map(|s| s.value.as_str())
+        .collect();
+    assert!(xor.is_empty(), "{xor:?}");
+}

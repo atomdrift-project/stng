@@ -3,7 +3,7 @@
 
 use super::MAX_AUTO_DETECT_SIZE;
 use super::key::{is_good_xor_key_candidate, score_xor_key_candidate};
-use super::scan::extract_custom_xor_strings;
+use super::scan::extract_custom_xor_strings_filtered_with_exclusions;
 use super::validate::{has_known_path_prefix, is_locale_string};
 use crate::bytes::entropy;
 use crate::{ExtractedString, StringKind};
@@ -152,6 +152,7 @@ pub(crate) fn auto_detect_xor_key(
     data: &[u8],
     candidate_strings: &[ExtractedString],
     min_length: usize,
+    excluded_ranges: &[std::ops::Range<usize>],
 ) -> Option<(Vec<u8>, String, u64)> {
     // Only auto-detect for small files
     if data.len() > MAX_AUTO_DETECT_SIZE {
@@ -232,8 +233,17 @@ pub(crate) fn auto_detect_xor_key(
         .with_min_len(job_len)
         .filter_map(|(offset, candidate): (u64, &str)| {
             let key = candidate.as_bytes().to_vec();
-            // Enable early termination for auto-detection to speed up candidate testing
-            let results = extract_custom_xor_strings(data, &key, min_length, true);
+            // Code holds no XOR'd strings (see `apply_xor_scan`), so the trial
+            // decode skips it, and stops early: it only has to score the key.
+            let results = extract_custom_xor_strings_filtered_with_exclusions(
+                data,
+                &key,
+                min_length,
+                true,
+                excluded_ranges,
+                Vec::new(),
+                true,
+            );
 
             // Sanity check: if we extracted way too many strings, it's likely noise
             if results.len() > 5000 {
