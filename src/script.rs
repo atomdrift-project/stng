@@ -162,6 +162,15 @@ fn deobfuscate(data: &[u8]) -> Vec<DeobfuscationResult> {
             }
         }
 
+        // The Lua folder returns the whole program with its constants folded,
+        // not a blob cut out of it. Folding that again finds what the first
+        // pass found and costs as much: on a 330 KB virtualized loader, 1.4 s
+        // for nothing.
+        if language == ScriptLanguage::Lua {
+            all_results.extend(results);
+            break;
+        }
+
         // Check if the largest decoded payload is itself obfuscated
         let largest = results
             .iter()
