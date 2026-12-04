@@ -72,6 +72,8 @@ mod wrapping_and_sorting;
 mod xor_extraction;
 mod xor_fat_macho;
 mod xor_filtering;
+mod xor_loop_replay;
+mod xor_low_key;
 mod xor_no_overlaps;
 mod xor_realworld;
 mod xor_short_table_entries;

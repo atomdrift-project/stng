@@ -21,7 +21,7 @@
 //!   rebuilds strings assembled on the stack;
 //! - decodes base64, hex, URL and Unicode escapes, base32/base85, and
 //!   obfuscated scripts (JavaScript, PowerShell, Python, PHP, VBScript,
-//!   batch, Lua);
+//!   batch);
 //! - recovers XOR-encoded strings: single-byte and repeating keys found in
 //!   the file, a key the caller gives, and several compiler- and
 //!   loader-specific encodings.
@@ -60,14 +60,6 @@
 //! call. [`ExtractOptions::with_cancellation`] is checked between passes;
 //! a cancelled call returns the strings found so far, so treat its result
 //! as partial.
-//!
-//! ## Depending on stng
-//!
-//! stng depends on a tree-sitter fork through `[patch.crates-io]`, and Cargo
-//! applies patches only from the top-level manifest. A crate that depends on
-//! stng must copy that `[patch.crates-io]` block from stng's `Cargo.toml`;
-//! without it, Lua deobfuscation parses hostile input with upstream
-//! tree-sitter, which lacks the fork's bounds.
 
 /// The `unwrap_or_else` arm for building a matcher from a pattern fixed in
 /// the source: failing is a bug in that pattern, never a property of the

@@ -1,6 +1,6 @@
 //! Script deobfuscation.
 //!
-//! Detects and decodes obfuscated payloads in Lua, Python, JavaScript, PHP,
+//! Detects and decodes obfuscated payloads in Python, JavaScript, PHP,
 //! PowerShell, batch and VBScript: the patterns of malicious PyPI and npm
 //! packages, PHP webshells, and PowerShell, batch and VBScript droppers.
 
@@ -9,7 +9,6 @@ pub(crate) mod decode_chain;
 mod detect;
 mod javascript;
 mod javascript_permutation;
-mod lua;
 mod php;
 mod powershell;
 mod python;
@@ -148,9 +147,8 @@ fn deobfuscate(data: &[u8]) -> Vec<DeobfuscationResult> {
             ScriptLanguage::JavaScript => javascript::extract_obfuscated_payloads(&current_text),
             ScriptLanguage::Php => php::extract_obfuscated_payloads(&current_text),
             ScriptLanguage::PowerShell => powershell::extract_obfuscated_payloads(&current_text),
-            ScriptLanguage::Lua => lua::extract_obfuscated_payloads(&current_text),
-            // Not produced by detection; decoded by their own passes.
-            ScriptLanguage::Batch | ScriptLanguage::VbScript => Vec::new(),
+            // Not produced by detection, or handled by AST-based unpackers.
+            ScriptLanguage::Batch | ScriptLanguage::VbScript | ScriptLanguage::Lua => Vec::new(),
         };
 
         if results.is_empty() {
@@ -160,15 +158,6 @@ fn deobfuscate(data: &[u8]) -> Vec<DeobfuscationResult> {
             for result in &mut results {
                 result.offset = origin;
             }
-        }
-
-        // The Lua folder returns the whole program with its constants folded,
-        // not a blob cut out of it. Folding that again finds what the first
-        // pass found and costs as much: on a 330 KB virtualized loader, 1.4 s
-        // for nothing.
-        if language == ScriptLanguage::Lua {
-            all_results.extend(results);
-            break;
         }
 
         // Check if the largest decoded payload is itself obfuscated
@@ -335,5 +324,17 @@ eval(atob("YWxlcnQoMSk="))
                 .decoded
                 .contains("ExecuteGlobal request(\"LandGrey\")")
         );
+    }
+
+    #[test]
+    fn embedded_lua_example_does_not_hide_javascript_decoder() {
+        let source =
+            br#"const example="local x=function() end return x";eval(atob("YWxlcnQoMSk="));"#;
+        assert_eq!(
+            detect::detect_script_language(source),
+            Some(detect::ScriptLanguage::JavaScript)
+        );
+        let decoded = deobfuscate_script(source);
+        assert!(decoded.iter().any(|r| r.decoded == "alert(1)"));
     }
 }

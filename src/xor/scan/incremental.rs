@@ -1,7 +1,7 @@
 //! Incrementing keys, where each byte's key is the previous plus one.
 #![expect(
     clippy::cast_possible_truncation,
-    reason = "keys advance mod 256, and XOR_PATTERNS has fewer than 256 entries"
+    reason = "keys advance mod 256, and there are fewer than 256 patterns"
 )]
 
 use super::{Covered, REGION_RADIUS, XOR_PATTERNS, is_printable_byte_for_file_xor};
@@ -10,11 +10,19 @@ use crate::{ExtractedString, StringMethod};
 use std::sync::LazyLock;
 
 /// Patterns long enough for an incremental-XOR anchor, with their index in
-/// [`XOR_PATTERNS`]. Shorter ones produce too many chance hits to be evidence.
+/// [`PATTERNS`]. Shorter ones produce too many chance hits to be evidence.
 pub(super) const MIN_ANCHOR_LEN: usize = 4;
 
+/// Anchors this scan adds to [`XOR_PATTERNS`]: the end of a URL scheme.
+/// A keystream counting from the start of a URL leaves its scheme at seed 0,
+/// where nothing is encoded, and `://` alone is too short to be evidence.
+const SCHEME_ENDS: [&[u8]; 2] = [b"p://", b"s://"];
+
+/// Every anchor pattern of this scan; anchors name them by index.
+static PATTERNS: LazyLock<Vec<&[u8]>> = LazyLock::new(|| [XOR_PATTERNS, &SCHEME_ENDS].concat());
+
 // A pattern's index is stored as a `u8`.
-const _: () = assert!(XOR_PATTERNS.len() < 256);
+const _: () = assert!(XOR_PATTERNS.len() + SCHEME_ENDS.len() < 256);
 
 /// The first two encoded bytes of every incremental-XOR `(pattern, seed)`
 /// pair, sorted, with a 64-Kbit filter over them. Seed 0 is excluded: that is
@@ -24,12 +32,15 @@ pub(super) struct IncrementalAnchors {
     filter: Vec<u64>,
     /// `(first two encoded bytes, pattern index, seed)`, by head.
     pairs: Vec<(u16, u8, u8)>,
+    /// Where each head's pairs start in `pairs`, and past the last head, its
+    /// length: a lookup costs one load whatever the number of patterns.
+    starts: Vec<u16>,
 }
 
 pub(super) static INCREMENTAL_ANCHORS: LazyLock<IncrementalAnchors> = LazyLock::new(|| {
     let mut filter = vec![0u64; (1 << 16) / 64];
     let mut pairs = Vec::new();
-    for (index, pattern) in XOR_PATTERNS.iter().enumerate() {
+    for (index, pattern) in PATTERNS.iter().enumerate() {
         if pattern.len() < MIN_ANCHOR_LEN {
             continue;
         }
@@ -40,11 +51,21 @@ pub(super) static INCREMENTAL_ANCHORS: LazyLock<IncrementalAnchors> = LazyLock::
         }
     }
     pairs.sort_unstable();
-    IncrementalAnchors { filter, pairs }
+    let starts = (0..=1usize << 16)
+        .map(|h| pairs.partition_point(|p| usize::from(p.0) < h) as u16)
+        .collect();
+    IncrementalAnchors {
+        filter,
+        pairs,
+        starts,
+    }
 });
 
+// Pair positions are stored as `u16`.
+const _: () = assert!((XOR_PATTERNS.len() + SCHEME_ENDS.len()) * 255 < 1 << 16);
+
 /// Every `(pattern_index, offset, seed)` where `data` decodes to an
-/// [`XOR_PATTERNS`] entry under incremental XOR — i.e. where
+/// [`PATTERNS`] entry under incremental XOR — i.e. where
 /// `data[offset + i] ^ (seed + i) == pattern[i]` for the whole pattern.
 ///
 /// The first byte fixes the seed (`seed = data[offset] ^ pattern[0]`), so one
@@ -59,9 +80,10 @@ pub(super) fn find_incremental_anchors(data: &[u8]) -> Vec<(usize, usize, u8)> {
         if table.filter[usize::from(head) / 64] & (1 << (head % 64)) == 0 {
             continue;
         }
-        let first = table.pairs.partition_point(|p| p.0 < head);
-        for &(_, index, seed) in table.pairs[first..].iter().take_while(|p| p.0 == head) {
-            let pattern = XOR_PATTERNS[usize::from(index)];
+        let h = usize::from(head);
+        let (first, last) = (table.starts[h], table.starts[h + 1]);
+        for &(_, index, seed) in &table.pairs[usize::from(first)..usize::from(last)] {
+            let pattern = PATTERNS[usize::from(index)];
             let decodes = data
                 .get(offset..offset + pattern.len())
                 .is_some_and(|window| {
@@ -158,18 +180,7 @@ pub(crate) fn extract_incremental_xor_strings(
                             // match triggers 4KB of speculative decoding. Only keep
                             // strings that the classifier affirms are meaningful
                             // — unclassified "any-alpha-char" noise should be dropped.
-                            if s.chars().any(char::is_alphabetic)
-                                && let Some(kind) = classify_xor_string(&s).kind()
-                            {
-                                results.push(ExtractedString {
-                                    value: s,
-                                    data_offset: current_start as u64,
-                                    data_len: 0,
-                                    method: StringMethod::XorDecode,
-                                    kind: Some(kind),
-                                    fragments: None,
-                                });
-                            }
+                            results.extend(meaningful(&s, current_start));
                             break;
                         }
                         Err(e) => {
@@ -177,18 +188,8 @@ pub(crate) fn extract_incremental_xor_strings(
                             if valid_up_to >= min_length {
                                 let mut valid_bytes = current_bytes.clone();
                                 valid_bytes.truncate(valid_up_to);
-                                if let Ok(s) = String::from_utf8(valid_bytes)
-                                    && s.chars().any(char::is_alphabetic)
-                                    && let Some(kind) = classify_xor_string(&s).kind()
-                                {
-                                    results.push(ExtractedString {
-                                        value: s,
-                                        data_offset: current_start as u64,
-                                        data_len: 0,
-                                        method: StringMethod::XorDecode,
-                                        kind: Some(kind),
-                                        fragments: None,
-                                    });
+                                if let Ok(s) = String::from_utf8(valid_bytes) {
+                                    results.extend(meaningful(&s, current_start));
                                 }
                             }
 
@@ -213,6 +214,37 @@ pub(crate) fn extract_incremental_xor_strings(
     results.dedup_by(|a, b| a.data_offset == b.data_offset && a.value == b.value);
 
     results
+}
+
+/// The string a run of incrementing-key output at `at` holds. This scan is
+/// prone to false positives (one four-byte anchor decodes 4 KiB on spec), so
+/// only text the classifier affirms is kept. A run can start a few bytes
+/// early, on neighbours that happen to decode as printable, which spoils a
+/// URL: it is then taken from its scheme.
+fn meaningful(run: &str, at: usize) -> Option<ExtractedString> {
+    let scheme = run.find("://").and_then(|end| {
+        ["https", "http", "ftp"]
+            .iter()
+            .find(|name| run[..end].ends_with(**name))
+            .map(|name| end - name.len())
+    });
+    [Some(0), scheme.filter(|&i| i > 0)]
+        .into_iter()
+        .flatten()
+        .find_map(|from| {
+            let s = &run[from..];
+            let kind = classify_xor_string(s)
+                .kind()
+                .filter(|_| s.chars().any(char::is_alphabetic))?;
+            Some(ExtractedString {
+                value: s.to_owned(),
+                data_offset: (at + from) as u64,
+                data_len: 0,
+                method: StringMethod::XorDecode,
+                kind: Some(kind),
+                fragments: None,
+            })
+        })
 }
 
 #[cfg(test)]

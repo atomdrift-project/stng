@@ -3,8 +3,8 @@
 
 use super::classify::{Verdict, classify_xor_string};
 use super::validate::{
-    is_meaningful_string, is_printable_char, is_valid_ip, is_valid_port, is_valid_xor_string,
-    nul_ends_string, reads_as_text,
+    is_meaningful_string, is_plaintext, is_printable_char, is_valid_ip, is_valid_port,
+    is_valid_xor_string, nul_ends_string,
 };
 use super::{MAX_XOR_SCAN_SIZE, SKIP_XOR_KEYS};
 use crate::{ExtractedString, StringKind, StringMethod};
@@ -61,7 +61,7 @@ pub(crate) fn extract_xor_strings(
             continue;
         };
         if let Verdict::Keep(kind) = classify_xor_string(&decoded)
-            && (kind.is_some() || !reads_as_text(&data[start..end]))
+            && !is_plaintext(&data[start..end], &decoded, kind)
         {
             let offset = start as u64;
             if seen.insert((offset, decoded.clone())) {
@@ -131,7 +131,7 @@ fn table_entries(
             return;
         };
         if let Verdict::Keep(kind) = classify_xor_string(&value)
-            && (kind.is_some() || !reads_as_text(&data[start..end]))
+            && !is_plaintext(&data[start..end], &value, kind)
         {
             out.push((value, start, end, kind));
         }

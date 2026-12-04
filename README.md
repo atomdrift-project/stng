@@ -57,23 +57,13 @@ located at the outermost encoded blob, so several can share an offset. New
 
 ## As a library
 
-stng is distributed from git, not crates.io. Add it, and copy its
-tree-sitter patch into your top-level `Cargo.toml`:
+stng is distributed from git, not crates.io:
 
 ```toml
 # Pin a release tag (or a `rev`); `default-features = false` leaves out the
 # CLI's dependencies.
 stng = { git = "https://github.com/atomdrift-project/stng", tag = "v3.0.0-beta.1", default-features = false }
-
-[patch.crates-io]
-tree-sitter = { git = "https://github.com/tstromberg/tree-sitter" }
-tree-sitter-language = { git = "https://github.com/tstromberg/tree-sitter" }
 ```
-
-Cargo applies `[patch]` only from the top-level manifest. Without it you get
-upstream tree-sitter, whose parser lacks the bounds stng relies on for
-hostile Lua input. Copy the block from stng's own `Cargo.toml` at the tag you
-pin; your `Cargo.lock` records the fork commit.
 
 ```rust,no_run
 let bytes = std::fs::read("sample.bin").expect("read sample");

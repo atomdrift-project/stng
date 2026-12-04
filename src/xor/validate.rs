@@ -8,6 +8,7 @@ mod meaningful;
 
 pub(crate) use meaningful::is_meaningful_string;
 
+use crate::StringKind;
 use aho_corasick::AhoCorasick;
 use std::sync::LazyLock;
 
@@ -46,13 +47,82 @@ pub(crate) fn joins_words(key: u8) -> bool {
     key.is_ascii_alphanumeric() || matches!(key, b'.' | b'/' | b'\\' | b'-' | b'_' | b':')
 }
 
-/// Whether `raw` already reads as text (NULs aside). Such bytes are plaintext,
-/// and a key below 0x40 only permutes plaintext into more printable text:
-/// "No such process" under 0x26 is "hI&USEN&VTIECUU". So a decode of them is
-/// kept only when it classifies as something specific.
-pub(crate) fn reads_as_text(raw: &[u8]) -> bool {
+/// Whether `raw` already reads as text (NULs aside). Such bytes may well be
+/// plaintext: a key below 0x40 only permutes plaintext into more printable
+/// text, and "No such process" under 0x26 is "hI&USEN&VTIECUU".
+fn reads_as_text(raw: &[u8]) -> bool {
     raw.iter()
         .all(|&b| b == 0 || b == b' ' || b.is_ascii_graphic())
+}
+
+/// Whether `raw`, rather than its decode `decoded` of the given kind, should
+/// be taken as the plaintext.
+///
+/// Printable bytes alone do not settle it: under a low key the ciphertext is
+/// printable too, "RegSetValueExA" under 0x02 being "PgeQgvTcnwgGzC". So the
+/// two readings are weighed by their letter pairs. An unclassified decode of
+/// printable bytes must clearly read better than they do. A base64
+/// classification is weak evidence, since any alphanumeric run earns it
+/// ("Process32First" decodes to "Rpmagqq10Dkpqv"), so such a decode is dropped
+/// when the printable bytes clearly read better. Any other classification
+/// stands.
+pub(crate) fn is_plaintext(raw: &[u8], decoded: &str, kind: Option<StringKind>) -> bool {
+    reads_as_text(raw)
+        && match kind {
+            None => !reads_better(decoded.as_bytes(), raw),
+            Some(StringKind::Base64) => reads_better(raw, decoded.as_bytes()),
+            Some(_) => false,
+        }
+}
+
+/// Whether `a` is mostly words, a third of its letter pairs common ones, and
+/// holds clearly more of those than `b`.
+fn reads_better(a: &[u8], b: &[u8]) -> bool {
+    let (common, pairs) = word_pairs(a);
+    common >= MIN_COMMON_PAIRS
+        && 3 * common >= pairs
+        && 2 * pairs >= a.len()
+        && common >= 2 * word_pairs(b).0 + 2
+}
+
+/// Common letter pairs a reading needs before it can outweigh another.
+const MIN_COMMON_PAIRS: usize = 6;
+
+/// Letter pairs frequent in English and in identifiers, by first letter.
+const COMMON_PAIRS: [u32; 26] = common_pairs(
+    b"ac ad ai al am an ar as at au be bl ca ce ch co ct de di dl do ea ec ed ee eg el em en er \
+      es et ex fi fo ge ha he hi ho ib ic id ie il im in io ir is it ke la le li ll lo ly ma me \
+      mi mo na nc nd ne ng ni no ns nt ny ob od of ol om on op or os ot ou ow pa pe po pr ra rd \
+      re ri ro rs rt ru ry se si so ss st su ta te th ti to tr ts tu ul um un ur us ut ve we wi \
+      wo",
+);
+
+/// A bit per second letter for each first letter of the space-separated
+/// lowercase `list`.
+const fn common_pairs(list: &[u8]) -> [u32; 26] {
+    let mut table = [0u32; 26];
+    let mut i = 0;
+    while i + 1 < list.len() {
+        if list[i].is_ascii_lowercase() && list[i + 1].is_ascii_lowercase() {
+            table[(list[i] - b'a') as usize] |= 1 << (list[i + 1] - b'a');
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    table
+}
+
+/// How many adjacent letters of `s` form a common pair, and how many pairs of
+/// adjacent letters there are.
+fn word_pairs(s: &[u8]) -> (usize, usize) {
+    s.windows(2)
+        .filter(|w| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic())
+        .fold((0, 0), |(common, pairs), w| {
+            let (a, b) = (w[0].to_ascii_lowercase(), w[1].to_ascii_lowercase());
+            let hit = COMMON_PAIRS[usize::from(a - b'a')] >> (b - b'a') & 1;
+            (common + hit as usize, pairs + 1)
+        })
 }
 
 /// Check if a decoded XOR string is valid (not garbage with unusual punctuation).

@@ -91,8 +91,9 @@ fn proves_region_key(kind: Option<StringKind>) -> bool {
     )
 }
 
-/// The single-byte XOR pattern scan. A key that decodes two or more strings
-/// is in use throughout the file, so it gets a full extraction pass, which
+/// The single-byte XOR pattern scan. A key that decodes two or more strings,
+/// or an image's [DOS stub](xor::DOS_STUB), is in use throughout the file, so
+/// it gets a full extraction pass, which
 /// also finds strings with no trigger pattern (syscall names, log paths) and
 /// supersedes that key's pattern hits. A key that decodes one string that
 /// [proves it](proves_region_key) gets that string's region decoded instead
@@ -113,8 +114,15 @@ pub(crate) fn single_byte_xor_scan(
         Some(data.get(off)? ^ r.value.as_bytes().first()?)
     };
     let mut counts = [0usize; 256];
-    for key in found.iter().filter_map(key_of) {
-        counts[usize::from(key)] += 1;
+    for r in &found {
+        if let Some(key) = key_of(r) {
+            // An encoded DOS stub is a whole image under this key.
+            counts[usize::from(key)] += if r.value.contains(xor::DOS_STUB) {
+                2
+            } else {
+                1
+            };
+        }
     }
     let mut full = [false; 256];
     for key in 0..=u8::MAX {

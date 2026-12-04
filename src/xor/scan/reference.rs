@@ -313,7 +313,7 @@ pub(super) fn single_byte_anchors(data: &[u8], wide: bool) -> Vec<(usize, u8, bo
             if SKIP_XOR_KEYS.contains(&key) {
                 continue;
             }
-            for prefix in XOR_PATTERNS {
+            for prefix in XOR_PATTERNS.iter().chain(SINGLE_BYTE_PATTERNS) {
                 patterns.push(prefix.iter().map(|b| b ^ key).collect());
                 info.push((key, false));
                 if wide {
@@ -559,14 +559,15 @@ mod differential {
 
     #[test]
     fn single_byte_anchors_match_reference() {
-        use super::super::{XOR_PATTERNS, single_byte_xor_anchors};
+        use super::super::{SINGLE_BYTE_PATTERNS, XOR_PATTERNS, single_byte_xor_anchors};
+        let patterns: Vec<&[u8]> = [XOR_PATTERNS, SINGLE_BYTE_PATTERNS].concat();
         let hits: usize = (0..200u64)
             .into_par_iter()
             .map(|seed| {
                 let mut rng = Rng::new(seed);
                 let mut data: Vec<u8> = (0..4096).map(|_| rng.next() as u8).collect();
                 for _ in 0..rng.below(8) {
-                    let pattern = XOR_PATTERNS[rng.below(XOR_PATTERNS.len())];
+                    let pattern = patterns[rng.below(patterns.len())];
                     let key = rng.next() as u8;
                     let wide = rng.below(2) == 0;
                     let encoded: Vec<u8> = if wide {

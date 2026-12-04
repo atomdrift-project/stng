@@ -10,9 +10,7 @@ description = "strings(1) for malware analysis: decodes obfuscated strings and u
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/atomdrift-project/stng"
-# Distributed from git, not crates.io: the tree-sitter `[patch]` below must
-# apply to every build, and Cargo applies patches only from the top-level
-# manifest. See README, "Library".
+# Distributed from git, not crates.io (`binform` is a git dependency).
 publish = false
 
 [dependencies]
@@ -61,10 +59,6 @@ psl = "2.1"
 
 # Zlib/gzip decompression (for script deobfuscation)
 flate2 = "1.1"
-
-# Syntax-only, bounded constant recovery for obfuscated Lua. No interpreter.
-tree-sitter = "0.28"
-tree-sitter-lua = "0.5"
 
 # Base32/Base85 encoding
 data-encoding = "2.11"
@@ -238,17 +232,9 @@ harness = false
 name = "corpus"
 harness = false
 
-# tree-sitter fork, pinned. stng relies on three of its parser changes, none
-# upstream yet: bounded parse-stack growth on deeply ambiguous input, a fix
-# for an ambiguous-parse error, and the illumos build. The engine and its
-# language ABI must come from the same tree, and Cargo links only one copy.
-# Dependents must copy this block; `script::lua` has a test that fails
-# without it.
 [patch.crates-io]
 # Inherited from a sibling by update-deps: [patch] applies only in the root.
 regex-syntax = { git = "https://github.com/tstromberg/regex" }
-tree-sitter = { git = "https://github.com/tstromberg/tree-sitter" }
-tree-sitter-language = { git = "https://github.com/tstromberg/tree-sitter" }
 
 [profile.dev]
 # `false` still permits local Thin LTO in optimized crates.

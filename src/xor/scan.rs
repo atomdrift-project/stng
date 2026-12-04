@@ -15,7 +15,7 @@ pub(crate) use rolling::extract_rolling_xor_with_known_plaintext;
 use super::SKIP_XOR_KEYS;
 use super::classify::{Verdict, classify_xor_string, clean_url_trailing_garbage};
 use super::validate::{
-    has_known_path_prefix, is_valid_xor_string, joins_words, nul_ends_string, reads_as_text,
+    has_known_path_prefix, is_plaintext, is_valid_xor_string, joins_words, nul_ends_string,
 };
 use crate::classifier::classify_string;
 use crate::{ExtractedString, StringKind, StringMethod};
@@ -59,29 +59,49 @@ pub(super) const XOR_PATTERNS: &[&[u8]] = &[
     b"CallWindowProc",
 ];
 
+/// Anchors searched under single-byte keys only: that search costs the same
+/// whatever the count, while each pattern slows the incrementing-key one.
+///
+/// - `GetProcAddress`, `LoadLibrary` and `RegSetValue` catch tables of API
+///   names with no DLL or path beside them
+/// - `SOFTWARE\` catches registry keys written without a hive
+/// - [`DOS_STUB`] catches an embedded PE image
+pub(super) const SINGLE_BYTE_PATTERNS: &[&[u8]] = &[
+    b"GetProcAddress",
+    b"LoadLibrary",
+    b"RegSetValue",
+    b"SOFTWARE\\",
+    DOS_STUB.as_bytes(),
+];
+
+/// The opening of every PE's DOS stub message. Encoded, it proves its key for
+/// a whole image: no chance run of bytes spells it.
+pub(crate) const DOS_STUB: &str = "This program cannot";
+
 /// Single-byte XOR anchors. XOR-ing adjacent bytes cancels a one-byte key:
 /// `(p[i] ^ k) ^ (p[i + 1] ^ k) = p[i] ^ p[i + 1]`. So in the stream
 /// `data[j] ^ data[j + 1]` each pattern leaves one fixed signature under every
 /// key, and the key is recovered from the first byte. The UTF-16LE form
 /// (each byte followed by the key itself) leaves `p0, p1, p1, p2, p2, …`.
-/// Entries are `(pattern index, wide)`.
-static SINGLE_BYTE_ANCHORS: LazyLock<(AhoCorasick, Vec<(usize, bool)>)> = LazyLock::new(|| {
+/// Entries are `(first plaintext byte, wide)`.
+static SINGLE_BYTE_ANCHORS: LazyLock<(AhoCorasick, Vec<(u8, bool)>)> = LazyLock::new(|| {
     let mut signatures: Vec<Vec<u8>> = Vec::new();
     let mut info = Vec::new();
-    for (i, p) in XOR_PATTERNS.iter().enumerate() {
+    for p in XOR_PATTERNS.iter().chain(SINGLE_BYTE_PATTERNS) {
         signatures.push(p.windows(2).map(|w| w[0] ^ w[1]).collect());
-        info.push((i, false));
+        info.push((p[0], false));
         let wide: Vec<u8> = p.iter().flat_map(|&b| [b, 0]).collect();
         signatures.push(wide.windows(2).map(|w| w[0] ^ w[1]).collect());
-        info.push((i, true));
+        info.push((p[0], true));
     }
     let ac = AhoCorasick::new(&signatures).unwrap_or_else(crate::invalid_pattern);
     (ac, info)
 });
 
-/// Every `(offset, key, wide)` where an [`XOR_PATTERNS`] entry appears in
-/// `data` XOR'd with a single-byte key (keys 0 and [`SKIP_XOR_KEYS`]
-/// excluded), in UTF-16LE form too when `wide`. Sorted, so callers see a
+/// Every `(offset, key, wide)` where an [`XOR_PATTERNS`] or
+/// [`SINGLE_BYTE_PATTERNS`] entry appears in `data` XOR'd with a single-byte
+/// key (keys 0 and [`SKIP_XOR_KEYS`] excluded), in UTF-16LE form too when
+/// `wide`. Sorted, so callers see a
 /// deterministic order.
 pub(super) fn single_byte_xor_anchors(data: &[u8], wide: bool) -> Vec<(usize, u8, bool)> {
     let stream: Vec<u8> = data.windows(2).map(|w| w[0] ^ w[1]).collect();
@@ -89,9 +109,9 @@ pub(super) fn single_byte_xor_anchors(data: &[u8], wide: bool) -> Vec<(usize, u8
     let mut anchors: Vec<(usize, u8, bool)> = ac
         .find_overlapping_iter(&stream)
         .filter_map(|m| {
-            let (pattern, is_wide) = info[m.pattern().as_usize()];
+            let (first, is_wide) = info[m.pattern().as_usize()];
             let offset = m.start();
-            let key = data[offset] ^ XOR_PATTERNS[pattern][0];
+            let key = data[offset] ^ first;
             (key != 0 && !SKIP_XOR_KEYS.contains(&key) && (wide || !is_wide))
                 .then_some((offset, key, is_wide))
         })
@@ -379,7 +399,8 @@ const MIN_PATH_OBJECT_LEN: usize = 6;
 
 /// What to make of a full-length single-byte decode `s` of `raw`. Unclassified
 /// runs are kept (maximal ASCII runs are far less noisy than the multi-byte
-/// scan's every-offset candidates) unless the raw bytes were already text. A
+/// scan's every-offset candidates) unless the raw bytes
+/// [are the better reading](is_plaintext). A
 /// kept run is at least half alphanumeric and, unless it is an encoding or a
 /// kind that need not read as English (`bcrypt.dll`, `BCryptDecrypt`, shell
 /// commands), vowelled like natural language.
@@ -387,7 +408,7 @@ fn single_byte_verdict(s: &str, raw: &[u8]) -> Verdict {
     let Verdict::Keep(kind) = classify_xor_string(s) else {
         return Verdict::Reject;
     };
-    if kind.is_none() && reads_as_text(raw) {
+    if is_plaintext(raw, s, kind) {
         return Verdict::Reject;
     }
     // The run is ASCII, so bytes are characters.
@@ -568,7 +589,7 @@ const MAX_ENTRY_GAP: usize = 16;
 ///
 /// Under a key that [`joins_words`] a raw NUL may be plaintext, so entries
 /// cannot be told from the pieces of a word and none are added. Nor is an
-/// entry whose bytes already [read as text](reads_as_text): a table often
+/// entry whose bytes [are better taken](is_plaintext) as they are: a table often
 /// stands among plain strings, which a low key turns into more text
 /// ("advapi32.dll" under 0x02 is "cftcrk10,fnn").
 fn table_neighbours(
@@ -592,7 +613,7 @@ fn table_neighbours(
         let alnum = value.bytes().filter(u8::is_ascii_alphanumeric).count();
         if entry.len() >= MIN_TABLE_ENTRY
             && alnum * 2 >= entry.len()
-            && !reads_as_text(&data[entry.clone()])
+            && !is_plaintext(&data[entry.clone()], &value, None)
             && !excluded.contains(entry.start)
         {
             found.push(ExtractedString {
@@ -725,7 +746,7 @@ fn extract_xor_strings_from_hints(
                 // hint-based extraction and file-wide scanning. In unfiltered mode
                 // we still keep unclassified strings if classify_xor_string accepts them.
                 if let Verdict::Keep(kind) = classify_xor_string(&s)
-                    && (kind.is_some() || !reads_as_text(&data[offset..end]))
+                    && !is_plaintext(&data[offset..end], &s, kind)
                     && seen.insert((offset as u64, s.clone()))
                 {
                     results.push(ExtractedString {

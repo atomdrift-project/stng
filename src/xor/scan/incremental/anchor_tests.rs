@@ -1,11 +1,11 @@
-use super::{MIN_ANCHOR_LEN, XOR_PATTERNS, find_incremental_anchors};
+use super::{MIN_ANCHOR_LEN, PATTERNS, find_incremental_anchors};
 
 /// The original pattern-major, offset-ascending brute-force scan that
 /// [`find_incremental_anchors`] replaces. Kept here as the oracle: the
 /// Aho-Corasick inversion is only worth having if it is exactly equal.
 fn reference_anchors(data: &[u8]) -> Vec<(usize, usize, u8)> {
     let mut out = Vec::new();
-    for (pattern_idx, pattern) in XOR_PATTERNS.iter().enumerate() {
+    for (pattern_idx, pattern) in PATTERNS.iter().enumerate() {
         if pattern.len() < MIN_ANCHOR_LEN {
             continue;
         }
@@ -49,7 +49,7 @@ fn encode(pattern: &[u8], seed: u8) -> Vec<u8> {
 fn matches_reference_on_planted_anchors() {
     // Every eligible pattern, at a spread of seeds including the wrapping
     // edges, planted in filler that must not itself anchor.
-    for (idx, pattern) in XOR_PATTERNS.iter().enumerate() {
+    for (idx, pattern) in PATTERNS.iter().enumerate() {
         if pattern.len() < MIN_ANCHOR_LEN {
             continue;
         }

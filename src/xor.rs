@@ -18,6 +18,7 @@ pub(crate) mod lcg;
 pub(crate) mod pe_decoder;
 pub(crate) mod pointer;
 pub(crate) mod repeating_pe;
+pub(crate) mod replay;
 mod scan;
 pub(crate) mod stack_key;
 mod validate;
@@ -27,6 +28,7 @@ pub(crate) use self::autodetect::auto_detect_xor_key;
 pub(crate) use self::classify::report_kinds;
 pub(crate) use self::expand::extract_xor_strings;
 pub use self::repeating_pe::{RepeatingXorKey, recover_repeating_xor_pe};
+pub(crate) use self::scan::DOS_STUB;
 pub(crate) use self::scan::extract_incremental_xor_strings;
 pub(crate) use self::scan::single_byte_region_strings;
 pub(crate) use self::scan::{

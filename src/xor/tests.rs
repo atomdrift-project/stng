@@ -921,3 +921,41 @@ fn an_anchored_dll_name_keeps_its_last_letters() {
         .collect();
     assert_eq!(found, [(64, "ws2_32.dll")]);
 }
+
+/// Printable ciphertext is told from plaintext by the words either reading holds.
+#[test]
+fn weighs_printable_bytes_against_their_decode() {
+    use super::validate::is_plaintext;
+    use crate::StringKind;
+    let base64 = Some(StringKind::Base64);
+    for (raw, decoded, kind, plaintext) in [
+        ("PgeQgvTcnwgGzC", "RegSetValueExA", None, false),
+        (
+            "$Qmlv%uwjbwdh%fdkkjq%g`%wpk%lk%AJV%hja`+",
+            "!This program cannot be run in DOS mode.",
+            None,
+            false,
+        ),
+        ("CreateMutexA", "ApgcvgOwvgzC", None, true),
+        ("No such process", "hI&USEN&VTIECUU", None, true),
+        // A float table that spells a few pairs by chance.
+        ("4?Z-3?(V2?", "NE WIER,HE", None, true),
+        ("Process32First", "Rpmagqq10Dkpqv", base64, true),
+        ("Wd5ifkO9Z{9mZm5", "SA1mboK=^s=i^i1", base64, false),
+        // Bytes that are not text settle nothing.
+        ("\u{1}\u{2}\u{3}", "abc", None, false),
+        // Any firmer classification stands.
+        (
+            "hello world",
+            "bcryp.dll",
+            Some(StringKind::SuspiciousPath),
+            false,
+        ),
+    ] {
+        assert_eq!(
+            is_plaintext(raw.as_bytes(), decoded, kind),
+            plaintext,
+            "{raw:?} -> {decoded:?}"
+        );
+    }
+}
