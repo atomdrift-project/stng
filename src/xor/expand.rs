@@ -485,7 +485,31 @@ pub(crate) fn expand_xor_string(
     }
 
     let decoded: Vec<u8> = data[start..end].iter().map(|b| b ^ key).collect();
-    let s = String::from_utf8(decoded).ok()?;
+    // Bytes 0x80..=0xF7 pass as UTF-8 text, so a stray one beside the string
+    // (the `int 21h` opcode before an encoded DOS stub) spoils the whole
+    // decode. Keep the ASCII run that holds the anchor when it is long enough
+    // to be text: chance multi-byte characters around it are noise, and so are
+    // most short runs beside them.
+    let (s, start, end) = match String::from_utf8(decoded) {
+        Ok(s) => (s, start, end),
+        Err(e) => {
+            let bytes = e.into_bytes();
+            let anchor = match_pos - start;
+            let from = bytes[..anchor]
+                .iter()
+                .rposition(|b| !b.is_ascii())
+                .map_or(0, |i| i + 1);
+            let to = bytes[anchor..]
+                .iter()
+                .position(|b| !b.is_ascii())
+                .map_or(bytes.len(), |i| anchor + i);
+            if to - from < MIN_SPOILED_RUN {
+                return None;
+            }
+            let run = String::from_utf8(bytes[from..to].to_vec()).ok()?;
+            (run, start + from, start + to)
+        }
+    };
 
     if s.len() < min_length {
         return None;
@@ -512,6 +536,10 @@ pub(crate) fn expand_xor_string(
         None
     }
 }
+
+/// Shortest ASCII run [`expand_xor_string`] keeps from a decode that stray
+/// high bytes made invalid UTF-8.
+const MIN_SPOILED_RUN: usize = 16;
 
 /// Shortest run of one character [`trim_low_entropy`] takes for padding.
 const MIN_PADDING_RUN: usize = 3;

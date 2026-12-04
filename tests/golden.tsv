@@ -20,7 +20,7 @@ symbols_provided	corpus/macho/rust_heap_xor_installer_universal.macho	16680	11b5
 symbols_provided	corpus/macho/swift_keystream_hijacker_universal.macho	2742	2eb6e99c276ab96b	Base64Decode=2 Base64KeystreamDecode=188 RawScan=2409 Structure=143
 symbols_provided	corpus/macho/wallet_report_objc	70	f3a178bb43ee55bc	RawScan=70
 symbols_provided	corpus/macho/xor_fat_dropper.macho	452	9a92cf01b5f199bf	Heuristic=60 RawScan=197 StackString=2 XorDecode=193
-symbols_provided	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2
+symbols_provided	corpus/nsis/4d49_Constraining.Opm	5	f4ba84734d8242b9	RawScan=1 StackString=2 XorDecode=2
 symbols_provided	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 symbols_provided	corpus/pe/cyclic_key_embedded_pe.exe	42	6dd9ae23dea0d861	RawScan=41 XorDecode=1
 symbols_provided	corpus/pe/fsg_position_keyed_url.exe	7	86dcac02f5c10faa	RawScan=6 XorDecode=1
@@ -117,7 +117,7 @@ default	corpus/macho/rust_heap_xor_installer_universal.macho	29616	a845506e0be13
 default	corpus/macho/swift_keystream_hijacker_universal.macho	3192	2f623b4ff622214e	Base64KeystreamDecode=193 RawScan=2856 Structure=143
 default	corpus/macho/wallet_report_objc	77	d2861e71997da54b	RawScan=77
 default	corpus/macho/xor_fat_dropper.macho	642	4d1dff930be18dcb	Heuristic=92 RawScan=355 StackString=2 XorDecode=193
-default	corpus/nsis/4d49_Constraining.Opm	5	e6ec335a3c9d38c8	RawScan=1 StackString=2 XorDecode=2
+default	corpus/nsis/4d49_Constraining.Opm	5	f4ba84734d8242b9	RawScan=1 StackString=2 XorDecode=2
 default	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 default	corpus/pe/cyclic_key_embedded_pe.exe	99	283b32865ef299ff	RawScan=98 StackString=1
 default	corpus/pe/fsg_position_keyed_url.exe	79	fcd6604600ec1fd0	RawScan=79

@@ -70,6 +70,29 @@ fn decodes_the_image_behind_an_encoded_dos_stub() {
     assert_decoded(&found, 0xe00, 0x05, "CreateMutexInternal");
 }
 
+/// A real stub follows its `int 21h` (CD 21) opcodes, and 0xCD passes for a
+/// UTF-8 lead byte. The stub alone, with nothing else under its key, must still
+/// decode and prove the key.
+#[test]
+fn decodes_a_lone_dos_stub_after_its_code() {
+    let mut data = vec![0; 0x1000];
+    data[..4].copy_from_slice(b"\x7fELF");
+    let stub = b"\x0e\x1f\xba\x0e\x00\xb4\x09\xcd\x21\xb8\x01\x4c\xcd\x21\
+        This program cannot be run in DOS mode.\r\r\n$";
+    for key in [0x02, 0x41] {
+        for (to, b) in data[0x800..].iter_mut().zip(stub) {
+            *to = b ^ key;
+        }
+        let found = decoded(&data);
+        assert_decoded(
+            &found,
+            0x80d,
+            key,
+            "!This program cannot be run in DOS mode.",
+        );
+    }
+}
+
 #[test]
 fn decodes_low_key_tables_without_re_encoding_plaintext() {
     let Some(data) = crate::common::sample("pe/pstore_drive_worm.exe") else {
