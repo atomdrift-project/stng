@@ -8,15 +8,16 @@ symbols_provided	corpus/elf/sample-stealer	24403	2fbc8d835126a522	Base64Decode=2
 symbols_provided	corpus/elf/themeforestrat	13487	496a50f1b59ab6d5	Base64Decode=1 HexDecode=1 RawScan=13445 SpacedAscii=1 StackString=32 UrlDecode=1 WideString=1 XorStackPair=5
 symbols_provided	corpus/elf/vget_sample	1609	e4ff732804b07cc7	HexDecode=2 InstructionPattern=98 RawScan=893 SpacedAscii=1 StackString=9 Structure=588 UrlDecode=1 WideString=16 XorDecode=1
 symbols_provided	corpus/fragments/brew_agent_xor_region.bin	753	532c413f7ebdfe7f	RawScan=394 XorDecode=359
-symbols_provided	corpus/macho/DynamicHub	485	d4f7de1aaf9ea450	CodeSignature=2 RawScan=423 XorStackPair=60
+symbols_provided	corpus/fragments/silverfox_stage3_shellcode.bin	244	981d2d391177cbca	CaesarDecode=3 RawScan=33 StackString=208
+symbols_provided	corpus/macho/DynamicHub	486	8dd99f7c28e676e5	CodeSignature=2 RawScan=423 StackString=1 XorStackPair=60
 symbols_provided	corpus/macho/arm64_lcg_xor_universal.macho	88	ef229b0c90d4801a	RawScan=87 XorDecode=1
-symbols_provided	corpus/macho/brew_agent	853	f952d28862817f9a	CodeSignature=2 RawScan=486 StackString=3 XorDecode=360 XorStackPair=2
+symbols_provided	corpus/macho/brew_agent	859	8c4016f465bbae4f	CodeSignature=2 RawScan=486 StackString=9 XorDecode=360 XorStackPair=2
 symbols_provided	corpus/macho/charge0x_installer_universal.macho	87	02a45b52b013e382	RawScan=85 XorDecode=2
-symbols_provided	corpus/macho/fmix_xor_stealer_universal.macho	2782	e86110aa01548c4d	RawScan=1996 Structure=3 XorDecode=783
+symbols_provided	corpus/macho/fmix_xor_stealer_universal.macho	2786	855bd08544009735	RawScan=1996 StackString=4 Structure=3 XorDecode=783
 symbols_provided	corpus/macho/go_reflection_tags_minirat.macho	13774	5ec795120708e4d1	Base64Decode=5 Heuristic=3 InstructionPattern=2167 PclntabSymbol=9584 RawScan=744 SpacedAscii=1 Structure=1270
 symbols_provided	corpus/macho/go_reflection_tags_minirat_arm64.macho	13191	e11ca9a17aee54a8	Base64Decode=4 Heuristic=4 InstructionPattern=1861 PclntabSymbol=9557 RawScan=535 SpacedAscii=1 Structure=1229
-symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7110	4b0195413c208699	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 Structure=618 XorDecode=188
-symbols_provided	corpus/macho/rust_heap_xor_installer_universal.macho	16680	11b51fefaae0a2a6	Heuristic=6740 InstructionPattern=480 RawScan=3409 Structure=5345 UnicodeEscapeDecode=1 UrlDecode=1 XorDecode=704
+symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7124	e4bd58dff9ada1bb	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 StackString=14 Structure=618 XorDecode=188
+symbols_provided	corpus/macho/rust_heap_xor_installer_universal.macho	16706	756c78578145db8a	Heuristic=6740 InstructionPattern=480 RawScan=3408 StackString=27 Structure=5345 UnicodeEscapeDecode=1 UrlDecode=1 XorDecode=704
 symbols_provided	corpus/macho/swift_keystream_hijacker_universal.macho	2742	2eb6e99c276ab96b	Base64Decode=2 Base64KeystreamDecode=188 RawScan=2409 Structure=143
 symbols_provided	corpus/macho/wallet_report_objc	70	f3a178bb43ee55bc	RawScan=70
 symbols_provided	corpus/macho/xor_fat_dropper.macho	452	9a92cf01b5f199bf	Heuristic=60 RawScan=197 StackString=2 XorDecode=193
@@ -31,10 +32,10 @@ symbols_provided	corpus/pe/protopterus_2026.exe	359	4611ac238b33add5	RawScan=261
 symbols_provided	corpus/pe/pstore_drive_worm.exe	229	021627a257334500	RawScan=202 WideString=1 XorDecode=26
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/sse_movabs_xor.exe	148	f1110fd795525c1d	RawScan=132 StackString=1 XorDecode=14 XorStackPair=1
-symbols_provided	corpus/pe/threadracer.exe	723	1d53850eafa49196	RawScan=528 Structure=1 WideString=194
+symbols_provided	corpus/pe/threadracer.exe	724	e0e52c6e9e6a4dfe	RawScan=528 StackString=1 Structure=1 WideString=194
 symbols_provided	corpus/pe/winsock_xor_table.dll	82	f96fca89cb608c5c	RawScan=61 XorDecode=21
-symbols_provided	corpus/pe/wizardnet_downloader.dll	3291	806cee964074ec19	RawScan=2292 Structure=1 WideString=998
-symbols_provided	corpus/pe/zyravpn_tun2socks.exe	24232	28cc6f94e09c7dd2	InstructionPattern=3747 PclntabSymbol=18501 RawScan=182 StackString=47 Structure=1740 WideString=15
+symbols_provided	corpus/pe/wizardnet_downloader.dll	3292	1b2d76ea6cd4d9ac	RawScan=2292 StackString=1 Structure=1 WideString=998
+symbols_provided	corpus/pe/zyravpn_tun2socks.exe	24254	ba9787a9880a2d81	InstructionPattern=3747 PclntabSymbol=18501 RawScan=182 StackString=69 Structure=1740 WideString=15
 symbols_provided	corpus/script/batch-cp708-powershell-dropper-db9.bat	8	708d3f8415688963	RawScan=8
 symbols_provided	corpus/script/batch-cp708-powershell-dropper-e289.bat	8	59d8c2d2951826dc	RawScan=8
 symbols_provided	corpus/script/batch-remap-sample.unknown	43	e8dee2c416871699	RawScan=43
@@ -86,10 +87,10 @@ symbols_provided	testdata/go_pclntab/windows_arm64	6244	125885823ef00d39	Base64D
 symbols_provided	testdata/macho/rust_arm64_framed_register_writes.bin	0	e3b0c44298fc1c14	
 symbols_provided	testdata/macho/rust_arm64_register_writes.bin	0	e3b0c44298fc1c14	
 symbols_provided	testdata/macho/swift_small_strings_webview.macho	641	aec31276b5a056a9	CodeSignature=1 Heuristic=9 InstructionPattern=1 RawScan=625 Structure=5
-symbols_provided	testdata/pe/does-nothing-windows-amd64.exe	8003	2ff366af96f1708a	Base64Decode=1 InstructionPattern=1084 PclntabSymbol=5724 RawScan=86 Structure=1101 WideString=7
+symbols_provided	testdata/pe/does-nothing-windows-amd64.exe	8034	66b742a8ac600b84	Base64Decode=1 InstructionPattern=1084 PclntabSymbol=5724 RawScan=86 StackString=31 Structure=1101 WideString=7
 symbols_provided	testdata/pe/dotnet_unsigned_x86.dll	30	28a00ec279285356	RawScan=18 WideString=12
-symbols_provided	testdata/pe/gobump_windows_amd64.exe	26056	08524e10b13bc41a	Base64Decode=2 Heuristic=2 InstructionPattern=2167 PclntabSymbol=11779 RawScan=10464 Structure=1635 WideString=7
-symbols_provided	testdata/pe/hello_windows.exe	8936	5f88704489d665f1	Base64Decode=1 InstructionPattern=932 PclntabSymbol=4190 RawScan=3003 Structure=806 WideString=4
+symbols_provided	testdata/pe/gobump_windows_amd64.exe	26095	741cd5fba692f9bc	Base64Decode=2 Heuristic=2 InstructionPattern=2167 PclntabSymbol=11779 RawScan=10464 StackString=39 Structure=1635 WideString=7
+symbols_provided	testdata/pe/hello_windows.exe	8949	9db9ae9261a32720	Base64Decode=1 InstructionPattern=932 PclntabSymbol=4190 RawScan=3003 StackString=13 Structure=806 WideString=4
 symbols_provided	testdata/pe/msvc_console_amd64.exe	80	f19b4697f89fbd02	RawScan=77 StackString=2 Structure=1
 symbols_provided	testdata/pe/rtc.dll	82	c2bb992d683b5ff2	RawScan=47 WideString=25 XorDecode=10
 symbols_provided	testdata/rust_elf/linux_amd64	341	c474f711e76d4f3e	InstructionPattern=35 RawScan=240 StackString=8 Structure=58
@@ -105,15 +106,16 @@ default	corpus/elf/sample-stealer	56082	2b8ad75ae268623d	Base64Decode=2 Instruct
 default	corpus/elf/themeforestrat	18102	5212fcb08c49aca8	Base64Decode=1 HexDecode=1 RawScan=18018 SpacedAscii=1 StackString=48 Structure=12 UrlDecode=1 WideString=9 XorStackPair=11
 default	corpus/elf/vget_sample	7540	911bd1edcc643831	HexDecode=2 InstructionPattern=119 RawScan=6754 SpacedAscii=3 StackString=15 Structure=588 UrlDecode=1 WideString=57 XorStackPair=1
 default	corpus/fragments/brew_agent_xor_region.bin	1227	8dcc4240d75a4a41	RawScan=1227
-default	corpus/macho/DynamicHub	792	f5c22014cebc4400	CodeSignature=2 RawScan=729 XorStackPair=61
+default	corpus/fragments/silverfox_stage3_shellcode.bin	1475	0c6b78dc7c434110	CaesarDecode=3 RawScan=1260 StackString=212
+default	corpus/macho/DynamicHub	803	d41e595df6d5491e	CodeSignature=2 RawScan=729 StackString=11 XorStackPair=61
 default	corpus/macho/arm64_lcg_xor_universal.macho	548	d3e0db980dbf69e0	RawScan=547 XorDecode=1
-default	corpus/macho/brew_agent	1913	5750299814448db3	CodeSignature=2 RawScan=1888 StackString=8 XorStackPair=15
+default	corpus/macho/brew_agent	1950	d4432bef793b5c6d	CodeSignature=2 RawScan=1888 StackString=45 XorStackPair=15
 default	corpus/macho/charge0x_installer_universal.macho	542	0261ca9dd952e022	RawScan=540 XorDecode=2
-default	corpus/macho/fmix_xor_stealer_universal.macho	4128	15d0f5daa54a3682	RawScan=3342 Structure=3 XorDecode=783
+default	corpus/macho/fmix_xor_stealer_universal.macho	4132	b4170f78ba4f7fde	RawScan=3342 StackString=4 Structure=3 XorDecode=783
 default	corpus/macho/go_reflection_tags_minirat.macho	21134	2c7d64de85c7f8f8	Base64Decode=5 Heuristic=3 InstructionPattern=2560 PclntabSymbol=9588 RawScan=7703 SpacedAscii=5 Structure=1270
 default	corpus/macho/go_reflection_tags_minirat_arm64.macho	17759	6c2b3fc89afe80c1	Base64Decode=4 Heuristic=4 InstructionPattern=2235 PclntabSymbol=9560 RawScan=4724 SpacedAscii=5 Structure=1227
-default	corpus/macho/libffmpeg_3cx_x64_xor	14628	77e181aaa4ad88ec	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12979 SpacedAscii=15 Structure=618
-default	corpus/macho/rust_heap_xor_installer_universal.macho	29616	a845506e0be13b8a	Heuristic=8460 InstructionPattern=540 RawScan=14301 SpacedAscii=1 Structure=5608 UnicodeEscapeDecode=1 UrlDecode=1 XorDecode=704
+default	corpus/macho/libffmpeg_3cx_x64_xor	14668	d745e5cbc3b582f2	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12979 SpacedAscii=15 StackString=40 Structure=618
+default	corpus/macho/rust_heap_xor_installer_universal.macho	29663	7eee17512e44502d	Heuristic=8460 InstructionPattern=540 RawScan=14299 SpacedAscii=1 StackString=49 Structure=5608 UnicodeEscapeDecode=1 UrlDecode=1 XorDecode=704
 default	corpus/macho/swift_keystream_hijacker_universal.macho	3192	2f623b4ff622214e	Base64KeystreamDecode=193 RawScan=2856 Structure=143
 default	corpus/macho/wallet_report_objc	77	d2861e71997da54b	RawScan=77
 default	corpus/macho/xor_fat_dropper.macho	642	4d1dff930be18dcb	Heuristic=92 RawScan=355 StackString=2 XorDecode=193
@@ -128,10 +130,10 @@ default	corpus/pe/protopterus_2026.exe	936	8d95df3dce24a49e	RawScan=846 StackStr
 default	corpus/pe/pstore_drive_worm.exe	499	77716545809e2af4	RawScan=495 StackString=2 WideString=2
 default	corpus/pe/sorry_ransomware.exe	2997	458881f07475830a	RawScan=2325 StackString=8 Structure=656 WideString=8
 default	corpus/pe/sse_movabs_xor.exe	400	7f991f99f6460c95	RawScan=394 StackString=2 Structure=1 XorStackPair=3
-default	corpus/pe/threadracer.exe	2396	f745a2c797785900	RawScan=1871 Structure=2 WideString=522 XorStackPair=1
+default	corpus/pe/threadracer.exe	2397	a7b848cbdcf46564	RawScan=1871 StackString=1 Structure=2 WideString=522 XorStackPair=1
 default	corpus/pe/winsock_xor_table.dll	146	389ef71652c4ef11	RawScan=145 Structure=1
-default	corpus/pe/wizardnet_downloader.dll	8010	ed47e63b807f6134	RawScan=6560 Structure=10 WideString=1440
-default	corpus/pe/zyravpn_tun2socks.exe	25867	b46c0a70677d2617	InstructionPattern=4230 PclntabSymbol=18904 RawScan=863 SpacedAscii=3 StackString=55 Structure=1739 WideString=73
+default	corpus/pe/wizardnet_downloader.dll	8012	88ed481518f259dc	RawScan=6560 StackString=2 Structure=10 WideString=1440
+default	corpus/pe/zyravpn_tun2socks.exe	25897	53e60d152c0ea3d7	InstructionPattern=4230 PclntabSymbol=18904 RawScan=863 SpacedAscii=3 StackString=85 Structure=1739 WideString=73
 default	corpus/script/batch-cp708-powershell-dropper-db9.bat	8	708d3f8415688963	RawScan=8
 default	corpus/script/batch-cp708-powershell-dropper-e289.bat	8	59d8c2d2951826dc	RawScan=8
 default	corpus/script/batch-remap-sample.unknown	43	e8dee2c416871699	RawScan=43
@@ -183,10 +185,10 @@ default	testdata/go_pclntab/windows_arm64	6815	4ec720522a8b060c	Base64Decode=1 H
 default	testdata/macho/rust_arm64_framed_register_writes.bin	0	e3b0c44298fc1c14	
 default	testdata/macho/rust_arm64_register_writes.bin	114	4875b919bba46ccc	RawScan=114
 default	testdata/macho/swift_small_strings_webview.macho	728	47a12d1c82bb0b73	CodeSignature=1 Heuristic=9 InstructionPattern=1 RawScan=712 Structure=5
-default	testdata/pe/does-nothing-windows-amd64.exe	8686	58430d3c3c834f11	Base64Decode=1 InstructionPattern=1379 PclntabSymbol=5924 RawScan=266 SpacedAscii=1 Structure=1101 WideString=14
+default	testdata/pe/does-nothing-windows-amd64.exe	8733	c65f5db2c15d8f54	Base64Decode=1 InstructionPattern=1379 PclntabSymbol=5924 RawScan=266 SpacedAscii=1 StackString=47 Structure=1101 WideString=14
 default	testdata/pe/dotnet_unsigned_x86.dll	40	f32eacd213a4b49b	RawScan=26 WideString=14
-default	testdata/pe/gobump_windows_amd64.exe	49599	9b1f77d74590c439	Base64Decode=2 Heuristic=2 InstructionPattern=2664 PclntabSymbol=12067 RawScan=33202 SpacedAscii=2 Structure=1635 WideString=25
-default	testdata/pe/hello_windows.exe	16467	a60ffbaea7f7c7e6	Base64Decode=1 InstructionPattern=1202 PclntabSymbol=4366 RawScan=10082 SpacedAscii=1 Structure=806 WideString=9
+default	testdata/pe/gobump_windows_amd64.exe	49661	8e284bb658861c36	Base64Decode=2 Heuristic=2 InstructionPattern=2664 PclntabSymbol=12067 RawScan=33202 SpacedAscii=2 StackString=62 Structure=1635 WideString=25
+default	testdata/pe/hello_windows.exe	16482	ee87eeb2034ec325	Base64Decode=1 InstructionPattern=1202 PclntabSymbol=4366 RawScan=10082 SpacedAscii=1 StackString=15 Structure=806 WideString=9
 default	testdata/pe/msvc_console_amd64.exe	141	2ba2e9c11cc41b3d	RawScan=138 StackString=2 Structure=1
 default	testdata/pe/rtc.dll	133	cac39f7c231f2345	RawScan=105 WideString=28
 default	testdata/rust_elf/linux_amd64	970	bdc1fad187631de3	InstructionPattern=44 RawScan=854 SpacedAscii=1 StackString=8 Structure=58 WideString=5

@@ -335,6 +335,8 @@ pub enum StringMethod {
     Base85Decode,
     /// Found via rot13 of a string that is base64 only after rotation
     Rot13Base64Decode,
+    /// Found via anchored Caesar/ROT-N decoding (shifted URL, DLL/EXE, or cloud host)
+    CaesarDecode,
     /// Found via stack string construction analysis (immediate values)
     StackString,
     /// Found in Mach-O code signature (entitlements)
@@ -376,6 +378,7 @@ impl StringMethod {
             | Self::Base32Decode
             | Self::Base85Decode
             | Self::Rot13Base64Decode
+            | Self::CaesarDecode
             | Self::HexDecode
             | Self::UrlDecode
             | Self::UnicodeEscapeDecode
@@ -406,6 +409,7 @@ impl StringMethod {
                 | Self::Base32Decode
                 | Self::Base85Decode
                 | Self::Rot13Base64Decode
+                | Self::CaesarDecode
                 | Self::HexDecode
                 | Self::UrlDecode
                 | Self::UnicodeEscapeDecode
@@ -433,6 +437,7 @@ impl StringMethod {
             Self::SpacedAscii => "spaced",
             Self::ScriptDecode => "script",
             Self::Rot13Base64Decode => "rot13",
+            Self::CaesarDecode => "caesar",
             Self::Utf16LeDecode | Self::Utf16BeDecode => "utf16",
             Self::CfmlDecode => "cfml",
             Self::StackString => "stack",

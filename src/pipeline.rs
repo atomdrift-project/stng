@@ -422,6 +422,7 @@ pub(crate) fn passes_garbage_filter(s: &ExtractedString, code_ranges: &[Range<us
             | StringMethod::HexDecode
             | StringMethod::UrlDecode
             | StringMethod::UnicodeEscapeDecode
+            | StringMethod::CaesarDecode
             | StringMethod::ScriptDecode
             | StringMethod::CfmlDecode
             | StringMethod::XorDecode

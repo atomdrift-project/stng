@@ -45,6 +45,7 @@ pub(crate) fn decode(strings: &[ExtractedString], rot13: Rot13) -> Vec<Extracted
                 Rot13::Yes => decoders::decode_rot13_base64_strings(strings),
                 Rot13::No => Vec::new(),
             },
+            &|| decoders::decode_caesar_strings(strings),
             &|| decoders::decode_hex_strings(strings),
             &|| decoders::extract_embedded_hex(strings),
             &|| decoders::decode_url_strings(strings),

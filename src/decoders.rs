@@ -4,12 +4,14 @@
 //! Each decoder attempts to decode strings and validates the result to minimize false positives.
 
 mod base64_text;
+mod caesar;
 mod embedded;
 mod keystream;
 
 use crate::{ExtractedString, StringKind, StringMethod};
 pub(crate) use base64_text::decode_base64_strings;
 use base64_text::is_likely_base64;
+pub(crate) use caesar::decode_caesar_strings;
 use data_encoding::{BASE32, BASE32_NOPAD};
 pub(crate) use embedded::{extract_embedded_base64, extract_embedded_hex};
 pub(crate) use keystream::decode_keystream_strings;

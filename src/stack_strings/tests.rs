@@ -229,3 +229,123 @@ fn i386_wide_immediates_on_the_frame() {
     let strings = extract_stack_strings(&code, 4, 32);
     assert!(has_stack_string(&strings, "kernel32"), "{strings:?}");
 }
+
+/// Shellcode stages often begin with `jmp +N` over an inline data table.
+/// Following the initial jump recovers stack strings from the code beyond.
+#[test]
+fn initial_forward_jump_skips_embedded_header_data() {
+    let mut code = Vec::new();
+    // `jmp +0x20` (5-byte rel32 jump landing at offset 0x25)
+    code.extend([0xE9, 0x20, 0x00, 0x00, 0x00]);
+    // Embedded non-code header containing invalid x64 opcodes (`0x06`, `0x07`).
+    code.extend([0x06, 0x07, 0x0E, 0x16, 0x1E, 0x1F, 0x27, 0x2F]);
+    code.resize(0x25, b'X');
+    // Code at 0x25: `sub rsp, 0x28` + stack writes for `"NtTraceEvent"` + `ret`
+    code.extend([0x48, 0x83, 0xEC, 0x28]);
+    for (idx, &ch) in b"NtTraceEvent".iter().enumerate() {
+        code.extend([0xC6, 0x44, 0x24, idx as u8, ch]);
+    }
+    code.push(0xC3);
+
+    let strings = extract_stack_strings(&code, 4, 64);
+    assert!(
+        has_stack_string(&strings, "NtTraceEvent"),
+        "expected stack string after initial jmp: {strings:?}"
+    );
+}
+
+/// An inline data cave with invalid opcodes mid-section must not stop recovery
+/// of stack strings in subsequent functions.
+#[test]
+fn resyncs_past_invalid_opcode_cave_to_next_prologue() {
+    let mut code = Vec::new();
+    // Invalid x64 opcodes (`push es`, `pop es`, `daa`, `das` are invalid in 64-bit).
+    code.extend([0x06, 0x07, 0x27, 0x2F, 0x37, 0x3F, 0x60, 0x61]);
+    // Next function starts with `sub rsp, 0x28` and writes `"360safe.exe"`
+    code.extend([0x48, 0x83, 0xEC, 0x28]);
+    for (idx, &ch) in b"360safe.exe".iter().enumerate() {
+        code.extend([0xC6, 0x44, 0x24, idx as u8, ch]);
+    }
+    code.push(0xC3);
+
+    let strings = extract_stack_strings(&code, 4, 64);
+    assert!(
+        has_stack_string(&strings, "360safe.exe"),
+        "expected stack string after resync: {strings:?}"
+    );
+}
+
+/// Multiple inline data caves between functions must each resync cleanly, and
+/// 32-bit `push ebp; mov ebp, esp` prologues also resync past invalid opcodes.
+#[test]
+fn resyncs_across_multiple_caves_and_32bit_prologue() {
+    let mut code64 = Vec::new();
+    // Cave 1 (invalid x64 opcodes) -> Function 1 (`NtClose`)
+    code64.extend([0x06, 0x07, 0x27, 0x2F, 0x37, 0x3F]);
+    code64.extend([0x55, 0x48, 0x89, 0xE5]); // push rbp; mov rbp, rsp
+    for (idx, &ch) in b"FirstApi".iter().enumerate() {
+        code64.extend([0xC6, 0x45, (0xE0_u8).wrapping_add(idx as u8), ch]);
+    }
+    code64.push(0xC3);
+    // Cave 2 -> Function 2 (`SecondApi`)
+    code64.extend([0x06, 0x07, 0x60, 0x61, 0x62, 0xD4]);
+    code64.extend([0x48, 0x83, 0xEC, 0x30]); // sub rsp, 0x30
+    for (idx, &ch) in b"SecondApi".iter().enumerate() {
+        code64.extend([0xC6, 0x44, 0x24, idx as u8, ch]);
+    }
+    code64.push(0xC3);
+
+    let strings64 = extract_stack_strings(&code64, 4, 64);
+    assert!(
+        has_stack_string(&strings64, "FirstApi") && has_stack_string(&strings64, "SecondApi"),
+        "expected both post-cave stack strings: {strings64:?}"
+    );
+
+    // 32-bit: invalid opcode (`0x0F 0x0B` is ud2 valid, use `0xF1`/`0xFE 0xF8` invalid modrm)
+    // followed by `push ebp; mov ebp, esp` and stack writes.
+    let mut code32 = vec![0xFF, 0xFF, 0xFF, 0xFF]; // invalid ModRM /7
+    code32.extend([0x55, 0x8B, 0xEC]); // push ebp; mov ebp, esp
+    for (idx, &ch) in b"WinHttpOpen".iter().enumerate() {
+        code32.extend([0xC6, 0x45, (0xE0_u8).wrapping_add(idx as u8), ch]);
+    }
+    code32.push(0xC3);
+
+    let strings32 = extract_stack_strings(&code32, 4, 32);
+    assert!(
+        has_stack_string(&strings32, "WinHttpOpen"),
+        "expected 32-bit post-cave stack string: {strings32:?}"
+    );
+}
+
+/// After resyncing past an invalid-opcode cave, plain stack strings continue
+/// to be recovered while the all-pairs `XorStackPair` matcher stays suppressed
+/// to avoid false-positive floods in large binaries.
+#[test]
+fn resync_suppresses_xor_stack_pair_false_positives() {
+    let mut code = Vec::new();
+    // Invalid x64 opcodes triggering resync.
+    code.extend([0x06, 0x07, 0x27, 0x2F, 0x37, 0x3F]);
+    // Resync target: `sub rsp, 0x28`
+    code.extend([0x48, 0x83, 0xEC, 0x28]);
+    // Two non-printable 32-bit immediates whose XOR is ASCII "ABCD" (0x44434241):
+    // 0x80808080 ^ 0xC4C3C2C1 == 0x44434241.
+    code.extend([0xC7, 0x44, 0x24, 0x00, 0x80, 0x80, 0x80, 0x80]);
+    code.extend([0xC7, 0x44, 0x24, 0x04, 0xC1, 0xC2, 0xC3, 0xC4]);
+    // Plain stack string in the same function must still be extracted.
+    for (idx, &ch) in b"NtClose".iter().enumerate() {
+        code.extend([0xC6, 0x44, 0x24, (0x10 + idx) as u8, ch]);
+    }
+    code.push(0xC3);
+
+    let strings = extract_stack_strings(&code, 4, 64);
+    assert!(
+        has_stack_string(&strings, "NtClose"),
+        "expected plain stack string after resync: {strings:?}"
+    );
+    assert!(
+        strings
+            .iter()
+            .all(|s| s.method != crate::StringMethod::XorStackPair),
+        "unexpected XorStackPair after resync: {strings:?}"
+    );
+}

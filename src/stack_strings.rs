@@ -140,6 +140,11 @@ struct StackStringExtractor<'a> {
     writes: BTreeMap<WriteKey, Vec<StackWrite>>,
     // Non-printable raw blobs written to the stack, grouped by base register.
     raw_blobs: BTreeMap<Register, Vec<RawBlob>>,
+    /// Set once the decoder has resynced past an invalid instruction. Plain
+    /// stack-string extraction continues after resync, while the all-pairs
+    /// `XorStackPair` matcher stays off so large code/data regions past an
+    /// inline table do not flood output with 4-byte false positives.
+    resynced: bool,
 }
 
 /// The buffer a write lands in, and whether it holds UTF-16 text. Narrow
@@ -196,6 +201,7 @@ impl<'a> StackStringExtractor<'a> {
             facts: Facts::default(),
             writes: BTreeMap::new(),
             raw_blobs: BTreeMap::new(),
+            resynced: false,
         }
     }
 
@@ -348,13 +354,62 @@ impl<'a> StackStringExtractor<'a> {
         let mut decoder =
             Decoder::with_ip(self.bits, self.data, self.section_vma, DecoderOptions::NONE);
 
+        // Shellcode stages often open with a forward `jmp +N` over an embedded
+        // string/config table. Follow that entry jump so the scan lands on the
+        // real code instead of tripping over the inline data header.
+        if decoder.can_decode() {
+            let first = decoder.decode();
+            let jumped = if first.mnemonic() == Mnemonic::Jmp {
+                let target_ip = match first.op0_kind() {
+                    OpKind::NearBranch64 => Some(first.near_branch64()),
+                    OpKind::NearBranch32 => Some(u64::from(first.near_branch32())),
+                    OpKind::NearBranch16 => Some(u64::from(first.near_branch16())),
+                    _ => None,
+                };
+                if let Some(ip) = target_ip
+                    && let Some(off) = ip
+                        .checked_sub(self.section_vma)
+                        .and_then(|d| usize::try_from(d).ok())
+                    && off > decoder.position()
+                    && off < self.data.len()
+                    && decoder.set_position(off).is_ok()
+                {
+                    decoder.set_ip(ip);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if !jumped {
+                let _ = decoder.set_position(0);
+                decoder.set_ip(self.section_vma);
+            }
+        }
+
         while decoder.can_decode() {
             let instr = decoder.decode();
-            // The first invalid instruction ends the scan. Resyncing past it
-            // decodes the data that follows as code, and the pair matcher
-            // then turns that into thousands of junk fragments.
+            // Do not step blindly 1 byte past an invalid instruction — that
+            // decodes embedded data as code and feeds junk to the pair matcher.
+            // Instead, flush state and resync only to an unambiguous function
+            // prologue or stack-string-write anchor validated by lookahead.
             if instr.is_invalid() {
-                break;
+                results.extend(self.finalize_writes());
+                self.regs.clear();
+                self.raw_regs.clear();
+                self.xmm_regs.clear();
+                self.facts.clear();
+                let Some(next_pos) = find_code_resync(self.data, decoder.position(), self.bits)
+                else {
+                    break;
+                };
+                if decoder.set_position(next_pos).is_err() {
+                    break;
+                }
+                decoder.set_ip(self.section_vma.wrapping_add(next_pos as u64));
+                self.resynced = true;
+                continue;
             }
 
             let instr_off = instr.ip().wrapping_sub(self.section_vma);
@@ -472,6 +527,9 @@ impl<'a> StackStringExtractor<'a> {
     }
 
     fn add_raw_blob(&mut self, base: Register, disp: i64, bytes: Vec<u8>, instr_off: u64) {
+        if self.resynced {
+            return;
+        }
         self.raw_blobs.entry(base).or_default().push(RawBlob {
             bytes,
             disp,
@@ -913,3 +971,90 @@ impl<'a> StackStringExtractor<'a> {
 
 #[cfg(test)]
 mod tests;
+
+/// Find the next unambiguous x86/x64 function prologue or stack-string-write
+/// anchor at or after `start`, validated by decoding at least 3 consecutive
+/// non-trivial valid instructions.
+fn find_code_resync(data: &[u8], start: usize, bits: u32) -> Option<usize> {
+    let mut i = start;
+    let end = data.len();
+    while i + 4 <= end {
+        let rest = data.get(i..)?;
+        let candidate = if bits == 64 {
+            is_x64_prologue_anchor(rest) || is_stack_write_anchor(rest)
+        } else {
+            is_x86_prologue_anchor(rest) || is_stack_write_anchor(rest)
+        };
+        if candidate && decodes_valid_run(rest, bits) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn is_x64_prologue_anchor(bytes: &[u8]) -> bool {
+    match bytes {
+        // `sub rsp, imm8` (aligned stack allocation >= 0x10)
+        [0x48, 0x83, 0xEC, imm, ..] if *imm >= 0x10 && *imm % 8 == 0 => true,
+        // `sub rsp, imm32` (aligned, < 1 MiB)
+        [0x48, 0x81, 0xEC, b0, b1, b2, b3, ..] => {
+            let imm = u32::from_le_bytes([*b0, *b1, *b2, *b3]);
+            (0x80..0x10_0000).contains(&imm) && imm % 8 == 0
+        }
+        // `push rbp; mov rbp, rsp`
+        [0x55, 0x48, 0x89, 0xE5, ..] | [0x55, 0x48, 0x8B, 0xEC, ..] => true,
+        // MSVC x64 home-space saves: `mov [rsp+disp8], rbx/rcx/rdx/rsi/rdi`
+        [0x48, 0x89, 0x5C | 0x4C | 0x54 | 0x74 | 0x7C, 0x24, disp, ..] if *disp % 8 == 0 => true,
+        // REX push + `sub rsp, imm8`
+        [0x40, 0x53 | 0x55 | 0x56 | 0x57, 0x48, 0x83, 0xEC, imm, ..]
+            if *imm >= 0x10 && *imm % 8 == 0 =>
+        {
+            true
+        }
+        _ => false,
+    }
+}
+
+fn is_x86_prologue_anchor(bytes: &[u8]) -> bool {
+    matches!(bytes, [0x55, 0x8B, 0xEC, ..] | [0x55, 0x89, 0xE5, ..])
+}
+
+fn is_stack_write_anchor(bytes: &[u8]) -> bool {
+    // Require `mov byte [rsp/rbp+disp], ascii` followed shortly by another
+    // `mov byte` (`0xC6`) so random bytes never trigger a resync.
+    let (ok, after) = match bytes {
+        [0xC6, 0x44, 0x24, _, imm, ..] if imm.is_ascii_graphic() => (true, 5_usize),
+        [0xC6, 0x84, 0x24, _, _, _, _, imm, ..] if imm.is_ascii_graphic() => (true, 8_usize),
+        [0xC6, 0x45, _, imm, ..] if imm.is_ascii_graphic() => (true, 4_usize),
+        [0xC6, 0x85, _, _, _, _, imm, ..] if imm.is_ascii_graphic() => (true, 7_usize),
+        _ => (false, 0),
+    };
+    ok && bytes
+        .get(after..after.saturating_add(16).min(bytes.len()))
+        .is_some_and(|tail| tail.contains(&0xC6))
+}
+
+/// Confirm at least 3 consecutive non-invalid, non-zero-sled instructions decode
+/// from `bytes` before accepting a resync offset.
+fn decodes_valid_run(bytes: &[u8], bits: u32) -> bool {
+    let slice = bytes.get(..bytes.len().min(48)).unwrap_or(bytes);
+    let mut decoder = Decoder::new(bits, slice, DecoderOptions::NONE);
+    let mut count = 0_usize;
+    while decoder.can_decode() && count < 3 {
+        let instr = decoder.decode();
+        if instr.is_invalid() {
+            return false;
+        }
+        // Reject `00 00` (`add [rax], al` / `add [eax], al`) zero-padding runs.
+        if instr.mnemonic() == Mnemonic::Add
+            && instr.len() == 2
+            && slice.get(decoder.position().saturating_sub(2)..decoder.position())
+                == Some(&[0x00, 0x00])
+        {
+            return false;
+        }
+        count += 1;
+    }
+    count == 3
+}
