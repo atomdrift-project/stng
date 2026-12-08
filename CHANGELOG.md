@@ -2,6 +2,33 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
+## 3.1.0 (2026-12-08)
+
+### Features
+
+- Run x86 XOR loops in an interpreter; keys no search can find fall out of PE files.
+- Decode x64 PE stack strings handed to a XOR routine, whatever key each call site uses.
+- Break Base64 string tables sharing one keystream; reusing a pad was always stupid.
+- Decode Caesar-shifted URLs, system binaries and cloud hosts, reported as `caesar`.
+- Lua deobfuscation is gone, and with it the forked tree-sitter `[patch]` that dependents had to copy.
+
+### Fixes
+
+- Recover short and unwordlike entries from single-byte XOR tables, such as `send` beside other imports.
+- One anchored path, command or URL now decodes the XOR table around it, SSH keys included.
+- Stop mistaking printable XOR ciphertext under low keys for plaintext.
+- Find XOR-encoded embedded PE images by their DOS stub, and API names with no DLL beside them.
+- Stop truncating XOR-decoded strings ending in doubled letters; `kernel32.dll` keeps both of them.
+- Stop picking English error messages as XOR keys; they only manufacture garbage.
+- Keep scanning x86 stack strings past inline data instead of giving up at one invalid instruction.
+- Keep unreferenced text packed beside Rust literals in Mach-O, rather than silently losing it.
+- Recover URLs hidden under incrementing XOR keys.
+
+### Optimizations
+
+- Stop stripping and re-padding Base64 candidates that cannot possibly benefit.
+- Skip code when trying XOR keys; there are no strings to find there.
+
 ## 3.0.2 (2026-11-27)
 
 ### Fixes
