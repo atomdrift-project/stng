@@ -18,7 +18,7 @@ brew install atomdrift-project/tap/stng
 
 With Rust:
 
-```
+```bash
 make install
 ```
 
