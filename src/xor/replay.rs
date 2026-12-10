@@ -20,11 +20,12 @@
 //!
 //! Most files leave after cheap checks, in this order:
 //!
-//! 1. Only an x86 or x86-64 PE goes further.
+//! 1. Only an x86 or x86-64 PE, or an x86-64 Mach-O slice, goes further.
 //! 2. One pass over code looks for a short backward branch whose body holds
 //!    an XOR opcode byte.
 //! 3. The body must decode to a call-free loop that XORs and stores bytes or
-//!    vectors.
+//!    vectors. Call-free loops that only store, a little ahead of one, are
+//!    run too but not reported: they copy ciphertext into place.
 //! 4. Only then is the enclosing function interpreted from its start. A loop
 //!    that XORs anything unknown is dropped on the spot.
 //! 5. Only for loops that then lacked their inputs are the direct calls to
@@ -39,7 +40,13 @@ use self::machine::{Flow, Machine, Memory, NO_SOURCE, Pointer, memory_len};
 use crate::xor::classify::{Verdict, classify_xor_string};
 use crate::xor::validate::is_valid_xor_string;
 use crate::{ExtractedString, StringFragment, StringMethod};
+use goblin::mach::MachO;
+use goblin::mach::constants::{
+    S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL,
+    S_ZEROFILL, SECTION_TYPE,
+};
 use goblin::pe::PE;
+use goblin::pe::exception::ExceptionData;
 use goblin::pe::section_table::IMAGE_SCN_MEM_EXECUTE;
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, MemorySize, Mnemonic, OpKind};
 
@@ -47,8 +54,11 @@ use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, MemorySize, Mn
 const MAX_SCAN: usize = 16 << 20;
 /// Bytes from a loop's head through its back edge.
 const MAX_BODY: usize = 160;
-/// Candidate loops interpreted in one file.
-const MAX_LOOPS: usize = 512;
+/// Candidate loops interpreted in one file, and copy loops run ahead of
+/// them.
+const MAX_LOOPS: usize = 4096;
+/// How far ahead of a decoding loop a copy loop is run.
+const COPY_REACH: usize = 1024;
 /// Longest run of decoded bytes still taken for a string or a few: past it,
 /// a blob.
 const MAX_STRING: usize = 256;
@@ -86,7 +96,7 @@ struct Image<'a> {
 }
 
 impl<'a> Image<'a> {
-    fn new(pe: &PE<'_>, data: &'a [u8]) -> Self {
+    fn from_pe(pe: &PE<'_>, data: &'a [u8]) -> Self {
         let sections = pe
             .sections
             .iter()
@@ -108,6 +118,41 @@ impl<'a> Image<'a> {
         Self {
             data,
             base: pe.image_base,
+            sections,
+        }
+    }
+
+    /// The sections of the Mach-O slice at `slice_base` in `data` that hold
+    /// file bytes, relative to the lowest of their addresses.
+    fn from_macho(macho: &MachO<'_>, data: &'a [u8], slice_base: u64) -> Self {
+        let raw: Vec<_> = crate::binary::macho_sections(macho)
+            .map(|(s, _)| s)
+            .filter(|s| {
+                !matches!(
+                    s.flags & SECTION_TYPE,
+                    S_ZEROFILL | S_GB_ZEROFILL | S_THREAD_LOCAL_ZEROFILL
+                ) && s.offset != 0
+            })
+            .collect();
+        let base = raw.iter().map(|s| s.addr).min().unwrap_or(0);
+        let sections = raw
+            .iter()
+            .filter_map(|s| {
+                let rva = u32::try_from(s.addr - base).ok()?;
+                let size = u32::try_from(s.size).ok()?;
+                let off = usize::try_from(slice_base.checked_add(u64::from(s.offset))?).ok()?;
+                data.get(off..off.checked_add(size as usize)?)?;
+                Some(Section {
+                    rva,
+                    size,
+                    off,
+                    exec: s.flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) != 0,
+                })
+            })
+            .collect();
+        Self {
+            data,
+            base,
             sections,
         }
     }
@@ -136,6 +181,8 @@ struct Loop {
     head: usize,
     /// Just past the back edge.
     end: usize,
+    /// Whether it XORs; a loop that only stores is run for its effect.
+    xor: bool,
 }
 
 /// Whether the bytes could encode a XOR: the cheap test ahead of decoding.
@@ -169,9 +216,9 @@ impl Event {
     }
 }
 
-/// Whether `code[head..end]` is a call-free loop that XORs and stores bytes or
-/// vectors, `end` following its back edge.
-fn decodes(code: &[u8], head: usize, end: usize, bits: u32) -> bool {
+/// Whether `code[head..end]` is a call-free loop that stores bytes or
+/// vectors, `end` following its back edge, and if so whether it XORs.
+fn stores(code: &[u8], head: usize, end: usize, bits: u32) -> Option<bool> {
     let mut d = Decoder::with_ip(bits, &code[head..end], head as u64, DecoderOptions::NONE);
     let (mut xor, mut store) = (false, false);
     let mut last = None;
@@ -183,7 +230,7 @@ fn decodes(code: &[u8], head: usize, end: usize, bits: u32) -> bool {
             | Mnemonic::Ret
             | Mnemonic::Int3
             | Mnemonic::Int
-            | Mnemonic::Syscall => return false,
+            | Mnemonic::Syscall => return None,
             Mnemonic::Xor | Mnemonic::Pxor | Mnemonic::Xorps | Mnemonic::Xorpd => {
                 xor |= !(ins.op0_kind() == OpKind::Register
                     && ins.op1_kind() == OpKind::Register
@@ -200,12 +247,10 @@ fn decodes(code: &[u8], head: usize, end: usize, bits: u32) -> bool {
             && narrow_or_vector(ins.memory_size());
         last = Some(ins);
     }
-    xor && store
-        && last.is_some_and(|ins| {
-            ins.next_ip() == end as u64
-                && back_edge(&ins)
-                && ins.near_branch_target() == head as u64
-        })
+    let closed = last.is_some_and(|ins| {
+        ins.next_ip() == end as u64 && back_edge(&ins) && ins.near_branch_target() == head as u64
+    });
+    (store && closed).then_some(xor)
 }
 
 fn back_edge(ins: &Instruction) -> bool {
@@ -236,38 +281,66 @@ fn outer_head(code: &[u8], head: usize, end: usize, bits: u32) -> usize {
     }
 }
 
-/// The candidate loops of one code section, by head.
+/// The short backward branch at `code[i..]`, if there is one: the head it
+/// returns to and the offset just past it. Matches `jcc`, `loop` and `jmp`.
+fn backward_branch(code: &[u8], i: usize) -> Option<(usize, usize)> {
+    let (end, back) = match *code.get(i..i + 2)? {
+        [0x70..=0x7f | 0xe2 | 0xeb, d] if d >= 0x80 => (i + 2, 0x100 - usize::from(d)),
+        [0x0f, op] if op & 0xf0 == 0x80 => (i + 6, backward32(code, i + 2)?),
+        [0xe9, _] => (i + 5, backward32(code, i + 1)?),
+        _ => return None,
+    };
+    let head = end.checked_sub(back)?;
+    (head < i && end - head <= MAX_BODY).then_some((head, end))
+}
+
+/// The candidate loops of one code section, by head, with the copy loops
+/// that end shortly ahead of them.
 fn loops(code: &[u8], bits: u32, limit: usize) -> Vec<Loop> {
     let mut out = Vec::new();
-    for (i, w) in code.windows(2).enumerate() {
-        // `jcc`, `loop` and `jmp` with a negative displacement.
-        let (end, back) = match w[0] {
-            0x70..=0x7f | 0xe2 | 0xeb if w[1] >= 0x80 => (i + 2, 0x100 - usize::from(w[1])),
-            0x0f if w[1] & 0xf0 == 0x80 => match backward32(code, i + 2) {
-                Some(back) => (i + 6, back),
-                None => continue,
-            },
-            0xe9 => match backward32(code, i + 1) {
-                Some(back) => (i + 5, back),
-                None => continue,
-            },
-            _ => continue,
-        };
-        let Some(head) = end.checked_sub(back) else {
+    for i in 0..code.len() {
+        let Some((head, end)) = backward_branch(code, i) else {
             continue;
         };
-        if head >= i || end - head > MAX_BODY || !may_xor(&code[head..i]) {
-            continue;
-        }
-        if decodes(code, head, end, bits) {
+        if may_xor(&code[head..i]) && stores(code, head, end, bits) == Some(true) {
             let head = outer_head(code, head, end, bits);
-            out.push(Loop { head, end });
+            out.push(Loop {
+                head,
+                end,
+                xor: true,
+            });
             if out.len() == limit {
                 tracing::debug!("XOR replay: loop budget spent");
                 break;
             }
         }
     }
+    out.sort_unstable_by_key(|l| (l.head, l.end));
+    out.dedup_by_key(|l| l.head);
+    // Copies are looked for only just ahead of a decoding loop, so code
+    // without one costs nothing more.
+    let mut copies = Vec::new();
+    let mut from = 0;
+    for l in &out {
+        for i in from.max(l.head.saturating_sub(COPY_REACH))..l.head {
+            let Some((head, end)) = backward_branch(code, i) else {
+                continue;
+            };
+            if end <= l.head && stores(code, head, end, bits) == Some(false) {
+                copies.push(Loop {
+                    head,
+                    end,
+                    xor: false,
+                });
+            }
+        }
+        from = l.head;
+        if copies.len() >= limit {
+            break;
+        }
+    }
+    copies.truncate(limit);
+    out.extend(copies);
     out.sort_unstable_by_key(|l| (l.head, l.end));
     out.dedup_by_key(|l| l.head);
     out
@@ -300,9 +373,15 @@ fn calls_to(code: &[u8], targets: &[usize]) -> Vec<(usize, usize)> {
 }
 
 /// Where the function holding `head` starts, as a section offset.
-fn function_start(pe: &PE<'_>, section: &Section, code: &[u8], head: usize) -> usize {
+fn function_start(
+    unwind: Option<&ExceptionData<'_>>,
+    bits: u32,
+    section: &Section,
+    code: &[u8],
+    head: usize,
+) -> usize {
     let floor = head.saturating_sub(MAX_PREFIX as usize);
-    if let Some(exceptions) = pe.exception_data.as_ref() {
+    if let Some(exceptions) = unwind {
         let found = u32::try_from(head)
             .ok()
             .and_then(|h| exceptions.find_function(section.rva.checked_add(h)?).ok()?)
@@ -313,7 +392,7 @@ fn function_start(pe: &PE<'_>, section: &Section, code: &[u8], head: usize) -> u
     }
     // Without unwind data: the nearest frame prologue, else a short run-up.
     // `mov ebp, esp` has two encodings.
-    let prologues: &[&[u8]] = if pe.is_64 {
+    let prologues: &[&[u8]] = if bits == 64 {
         &[b"\x55\x48\x89\xe5"]
     } else {
         &[b"\x55\x8b\xec", b"\x55\x89\xe5"]
@@ -332,6 +411,9 @@ struct Replay<'a> {
     min_length: usize,
     linear: usize,
     looped: usize,
+    /// Loops entered, and of those the ones that ran to an end.
+    entered: usize,
+    finished: usize,
     out: Vec<ExtractedString>,
 }
 
@@ -356,7 +438,7 @@ impl Replay<'_> {
             if let Some(&Event::Loop(l)) = events.get(next)
                 && l.head == at
             {
-                starved |= !self.enter(&mut machine, section, l);
+                starved |= !self.enter(&mut machine, section, l) && l.xor;
                 at = l.end;
                 next += 1;
                 continue;
@@ -463,7 +545,7 @@ impl Replay<'_> {
                 }
             }
             let (ins, immediate) = &body[i];
-            if steps == MAX_BARREN && machine.written.is_empty() {
+            if l.xor && steps == MAX_BARREN && machine.written.is_empty() {
                 break false;
             }
             // A decode of a whole payload outlasts the budget: what it has
@@ -485,7 +567,11 @@ impl Replay<'_> {
                 break false;
             }
         };
-        if finished {
+        if l.xor {
+            self.entered += 1;
+        }
+        if finished && l.xor {
+            self.finished += 1;
             self.report(machine, section.off + l.head);
         }
         machine.written.clear();
@@ -544,12 +630,17 @@ impl Replay<'_> {
 
     /// Interprets each function of `section` that holds an event. Returns the
     /// starts of those whose loops lacked their inputs.
-    fn run(&mut self, pe: &PE<'_>, section: &Section, mut events: Vec<Event>) -> Vec<usize> {
+    fn run(
+        &mut self,
+        unwind: Option<&ExceptionData<'_>>,
+        section: &Section,
+        mut events: Vec<Event>,
+    ) -> Vec<usize> {
         let code = self.image.bytes(section);
         events.sort_unstable_by_key(|e| e.at());
         let starts: Vec<usize> = events
             .iter()
-            .map(|e| function_start(pe, section, code, e.at()))
+            .map(|e| function_start(unwind, self.bits, section, code, e.at()))
             .collect();
         let mut starved = Vec::new();
         let mut first = 0;
@@ -639,7 +730,7 @@ impl Replay<'_> {
                     .is_some_and(|&raw| raw == b.value)
             })
         });
-        if copied {
+        if copied || counted(units) {
             return;
         }
         // Of the two operands, the ciphertext is the one whose bytes are not
@@ -662,9 +753,17 @@ impl Replay<'_> {
         } else {
             tracks[0]
         };
+        // Bytes that are text in the file may be a key or a string of their
+        // own: claiming them would drop that raw string, so they are not.
+        let text = units.iter().all(|(b, _)| {
+            usize::try_from(track(b))
+                .ok()
+                .and_then(|s| data.get(s))
+                .is_some_and(|raw| matches!(raw, 0x20..=0x7e))
+        });
         let value: String = units.iter().map(|(b, _)| char::from(b.value)).collect();
         let mut spans: Vec<StringFragment> = Vec::new();
-        for (b, _) in units {
+        for (b, _) in units.iter().filter(|_| !text) {
             let source = track(b);
             if source == NO_SOURCE {
                 continue;
@@ -687,6 +786,22 @@ impl Replay<'_> {
     }
 }
 
+/// Whether `units` count up only once unmasked, `(base + j) ^ k`: a table
+/// filled from a loop counter, not decoded text. A run that already counts
+/// up, an alphabet, is kept: encoding tables decode to those.
+fn counted(units: &[(machine::Byte, bool)]) -> bool {
+    let Some(((first, _), rest)) = units.split_first() else {
+        return false;
+    };
+    let counts = |k: u8| {
+        let base = first.value ^ k;
+        rest.iter()
+            .zip(1u8..)
+            .all(|((b, _), j)| b.value ^ k == base.wrapping_add(j))
+    };
+    !counts(0) && (1..=u8::MAX).any(counts)
+}
+
 /// The file offset of `ins`'s immediate, `start` being the instruction's.
 fn immediate_offset(d: &Decoder<'_>, ins: &Instruction, start: usize) -> u32 {
     let co = d.get_constant_offsets(ins);
@@ -702,12 +817,40 @@ pub(crate) fn extract(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Extrac
     let Some(bits) = crate::x86::bits_pe(pe.header.coff_header.machine) else {
         return Vec::new();
     };
+    let image = Image::from_pe(pe, data);
+    extract_image(image, bits, pe.exception_data.as_ref(), min_length)
+}
+
+/// The strings the XOR loops of an x86-64 Mach-O slice decode, `slice_base`
+/// being the slice's offset in `data`. Offsets are file offsets.
+pub(crate) fn extract_macho(
+    macho: &MachO<'_>,
+    data: &[u8],
+    slice_base: u64,
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    if macho.header.cputype != goblin::mach::constants::cputype::CPU_TYPE_X86_64 {
+        return Vec::new();
+    }
+    let image = Image::from_macho(macho, data, slice_base);
+    extract_image(image, 64, None, min_length)
+}
+
+fn extract_image(
+    image: Image<'_>,
+    bits: u32,
+    unwind: Option<&ExceptionData<'_>>,
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    let data = image.data;
     let mut replay = Replay {
-        image: Image::new(pe, data),
+        image,
         bits,
         min_length: min_length.max(MIN_DECODED),
         linear: MAX_LINEAR,
         looped: MAX_LOOPED,
+        entered: 0,
+        finished: 0,
         out: Vec::new(),
     };
     let sections = std::mem::take(&mut replay.image.sections);
@@ -733,13 +876,13 @@ pub(crate) fn extract(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Extrac
     for (index, candidates) in found {
         let section = replay.image.sections[index];
         let events = candidates.into_iter().map(Event::Loop).collect();
-        let starved = replay.run(pe, &section, events);
+        let starved = replay.run(unwind, &section, events);
         if !starved.is_empty() {
             let calls = calls_to(replay.image.bytes(&section), &starved)
                 .into_iter()
                 .map(|(at, target)| Event::Call { at, target })
                 .collect();
-            replay.run(pe, &section, calls);
+            replay.run(unwind, &section, calls);
         }
     }
     replay
@@ -748,9 +891,14 @@ pub(crate) fn extract(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Extrac
     replay
         .out
         .dedup_by(|a, b| a.data_offset == b.data_offset && a.value == b.value);
-    if !replay.out.is_empty() {
-        tracing::debug!("XOR replay: {} strings decoded", replay.out.len());
-    }
+    tracing::debug!(
+        entered = replay.entered,
+        finished = replay.finished,
+        linear_left = replay.linear,
+        looped_left = replay.looped,
+        decoded = replay.out.len(),
+        "XOR replay"
+    );
     replay.out
 }
 

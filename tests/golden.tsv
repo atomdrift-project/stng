@@ -11,9 +11,9 @@ symbols_provided	corpus/fragments/brew_agent_xor_region.bin	753	532c413f7ebdfe7f
 symbols_provided	corpus/fragments/silverfox_stage3_shellcode.bin	244	981d2d391177cbca	CaesarDecode=3 RawScan=33 StackString=208
 symbols_provided	corpus/macho/DynamicHub	486	8dd99f7c28e676e5	CodeSignature=2 RawScan=423 StackString=1 XorStackPair=60
 symbols_provided	corpus/macho/arm64_lcg_xor_universal.macho	88	ef229b0c90d4801a	RawScan=87 XorDecode=1
-symbols_provided	corpus/macho/brew_agent	859	8c4016f465bbae4f	CodeSignature=2 RawScan=486 StackString=9 XorDecode=360 XorStackPair=2
+symbols_provided	corpus/macho/brew_agent	892	7079d69795b3b2eb	CodeSignature=2 RawScan=484 StackString=9 XorDecode=395 XorStackPair=2
 symbols_provided	corpus/macho/charge0x_installer_universal.macho	87	02a45b52b013e382	RawScan=85 XorDecode=2
-symbols_provided	corpus/macho/fmix_xor_stealer_universal.macho	2786	855bd08544009735	RawScan=1996 StackString=4 Structure=3 XorDecode=783
+symbols_provided	corpus/macho/fmix_xor_stealer_universal.macho	3157	1c16e77b29e67df5	RawScan=1996 StackString=4 Structure=3 XorDecode=1154
 symbols_provided	corpus/macho/go_reflection_tags_minirat.macho	13774	5ec795120708e4d1	Base64Decode=5 Heuristic=3 InstructionPattern=2167 PclntabSymbol=9584 RawScan=744 SpacedAscii=1 Structure=1270
 symbols_provided	corpus/macho/go_reflection_tags_minirat_arm64.macho	13191	e11ca9a17aee54a8	Base64Decode=4 Heuristic=4 InstructionPattern=1861 PclntabSymbol=9557 RawScan=535 SpacedAscii=1 Structure=1229
 symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7124	e4bd58dff9ada1bb	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 StackString=14 Structure=618 XorDecode=188
@@ -29,7 +29,7 @@ symbols_provided	corpus/pe/goodboy-stage-01.exe	583	1acc4d18a0e4dde1	RawScan=367
 symbols_provided	corpus/pe/index_mixed_keystream.exe	938	54d63e97b83cf761	Base64Decode=1 RawScan=626 StackString=4 WideString=250 XorDecode=57
 symbols_provided	corpus/pe/protopterus_2024.exe	469	dcb030fbfaa0964b	Base64Decode=1 RawScan=333 StackString=44 WideString=18 XorDecode=71 XorStackPair=2
 symbols_provided	corpus/pe/protopterus_2026.exe	359	4611ac238b33add5	RawScan=261 StackString=14 WideString=23 XorDecode=60 XorStackPair=1
-symbols_provided	corpus/pe/pstore_drive_worm.exe	229	021627a257334500	RawScan=202 WideString=1 XorDecode=26
+symbols_provided	corpus/pe/pstore_drive_worm.exe	230	9ea78f6c2fe49ddb	RawScan=202 WideString=1 XorDecode=27
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/sse_movabs_xor.exe	148	f1110fd795525c1d	RawScan=132 StackString=1 XorDecode=14 XorStackPair=1
 symbols_provided	corpus/pe/threadracer.exe	724	e0e52c6e9e6a4dfe	RawScan=528 StackString=1 Structure=1 WideString=194
@@ -109,12 +109,12 @@ default	corpus/fragments/brew_agent_xor_region.bin	1227	8dcc4240d75a4a41	RawScan
 default	corpus/fragments/silverfox_stage3_shellcode.bin	1475	0c6b78dc7c434110	CaesarDecode=3 RawScan=1260 StackString=212
 default	corpus/macho/DynamicHub	803	d41e595df6d5491e	CodeSignature=2 RawScan=729 StackString=11 XorStackPair=61
 default	corpus/macho/arm64_lcg_xor_universal.macho	548	d3e0db980dbf69e0	RawScan=547 XorDecode=1
-default	corpus/macho/brew_agent	1950	d4432bef793b5c6d	CodeSignature=2 RawScan=1888 StackString=45 XorStackPair=15
+default	corpus/macho/brew_agent	1983	09be13d1a60dfb07	CodeSignature=2 RawScan=1886 StackString=45 XorDecode=35 XorStackPair=15
 default	corpus/macho/charge0x_installer_universal.macho	542	0261ca9dd952e022	RawScan=540 XorDecode=2
-default	corpus/macho/fmix_xor_stealer_universal.macho	4132	b4170f78ba4f7fde	RawScan=3342 StackString=4 Structure=3 XorDecode=783
+default	corpus/macho/fmix_xor_stealer_universal.macho	4499	9894ba092fa8f975	RawScan=3338 StackString=4 Structure=3 XorDecode=1154
 default	corpus/macho/go_reflection_tags_minirat.macho	21134	2c7d64de85c7f8f8	Base64Decode=5 Heuristic=3 InstructionPattern=2560 PclntabSymbol=9588 RawScan=7703 SpacedAscii=5 Structure=1270
 default	corpus/macho/go_reflection_tags_minirat_arm64.macho	17759	6c2b3fc89afe80c1	Base64Decode=4 Heuristic=4 InstructionPattern=2235 PclntabSymbol=9560 RawScan=4724 SpacedAscii=5 Structure=1227
-default	corpus/macho/libffmpeg_3cx_x64_xor	14668	d745e5cbc3b582f2	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12979 SpacedAscii=15 StackString=40 Structure=618
+default	corpus/macho/libffmpeg_3cx_x64_xor	14672	75369278ba4d54f2	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12978 SpacedAscii=15 StackString=40 Structure=618 XorDecode=5
 default	corpus/macho/rust_heap_xor_installer_universal.macho	29663	7eee17512e44502d	Heuristic=8460 InstructionPattern=540 RawScan=14299 SpacedAscii=1 StackString=49 Structure=5608 UnicodeEscapeDecode=1 UrlDecode=1 XorDecode=704
 default	corpus/macho/swift_keystream_hijacker_universal.macho	3192	2f623b4ff622214e	Base64KeystreamDecode=193 RawScan=2856 Structure=143
 default	corpus/macho/wallet_report_objc	77	d2861e71997da54b	RawScan=77

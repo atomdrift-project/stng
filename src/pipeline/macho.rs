@@ -55,6 +55,10 @@ fn slice_decoders(
             "XOR-encoded Mach-O",
             xor::lcg::extract_macho_xor_macho_strings(macho, data, slice_base, min_length),
         ),
+        (
+            "XOR replay",
+            xor::replay::extract_macho(macho, data, slice_base, min_length),
+        ),
     ];
     let mut strings = Vec::new();
     for (pass, found) in passes {

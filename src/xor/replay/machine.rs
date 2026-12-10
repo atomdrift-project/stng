@@ -729,6 +729,19 @@ impl Machine {
                 };
                 self.assign(ins, 0, v)?;
             }
+            // Obfuscated keystreams reverse byte order between rounds. Flags
+            // are left alone, as the CPU leaves them.
+            M::Bswap => {
+                let a = self.operand(image, ins, 0, imm)?;
+                let v = match a.int() {
+                    Some(x) if a.len == 4 => {
+                        Value::number(u64::from((x.n as u32).swap_bytes()), 4, x.xored, x.source)
+                    }
+                    Some(x) if a.len == 8 => Value::number(x.n.swap_bytes(), 8, x.xored, x.source),
+                    _ => Value::unknown(a.len),
+                };
+                self.assign(ins, 0, v)?;
+            }
             M::Shl | M::Shr | M::Sar | M::Rol | M::Ror => self.shift(image, ins, imm)?,
             M::Imul if ins.op_count() >= 2 => {
                 let len = self.destination_len(ins)?;
