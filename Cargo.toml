@@ -43,7 +43,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # Base64 decoding
-base64 = "0.22"
+base64 = "0.23"
 
 # SHA-256: Base58Check wallet checksums, and each input's digest in CLI
 # output. No `asm` feature: its assembly does not build with MSVC.
@@ -75,7 +75,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 # jemalloc where the system allocator is not already jemalloc (the BSDs) or
 # libumem (illumos, Solaris), and where tikv-jemalloc-sys builds (not OpenBSD).
 [target.'cfg(all(unix, not(any(target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", target_os = "solaris"))))'.dependencies]
-tikv-jemallocator = { version = "0.7", optional = true }
+tikv-jemallocator = { version = "0.8", optional = true }
 
 [features]
 default = ["cli"]
@@ -218,7 +218,7 @@ manual_let_else = "warn"                 # match/if-let that diverges → let-el
 match_same_arms = "warn"                 # merge identical match arms
 
 [dev-dependencies]
-criterion = "0.7"
+criterion = "0.8"
 
 [[bench]]
 name = "classify"
