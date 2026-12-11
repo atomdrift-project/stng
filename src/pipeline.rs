@@ -78,15 +78,16 @@ pub(crate) fn extract_unknown(
     finish(None, data, opts, scan_unknown(data, opts), script_analysis)
 }
 
-/// Strings from input with no format pass: a raw scan, and what an `MZ`
-/// header, a ColdFusion template, `sockaddr_in` structures and stack-built
-/// strings add.
+/// Strings from input with no format pass: a raw scan, and what UTF-16 runs,
+/// a ColdFusion template, `sockaddr_in` structures and stack-built strings
+/// add.
 fn scan_unknown(data: &[u8], opts: &ExtractOptions) -> Scan {
     let min_length = opts.min_length;
     let mut strings = Vec::new();
-    // An `MZ` file goblin could not parse is still likely Windows, whose
-    // strings are often UTF-16.
-    if data.starts_with(b"MZ") {
+    // Windows formats without a parser here (shortcuts, compound-file
+    // streams, an `MZ` goblin rejects) keep their text in UTF-16. Text input
+    // has at most two NULs, so it holds no UTF-16 runs to find.
+    if crate::detect::is_binary(data) {
         strings.extend(extract_wide_strings(data, min_length, &[], &[]));
     }
     strings.extend(extract_raw_strings(data, min_length, &[], &[]));

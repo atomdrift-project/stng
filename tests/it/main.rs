@@ -65,6 +65,7 @@ mod text_decoding_improved;
 mod text_file_decoding;
 mod threadracer;
 mod types;
+mod unknown_binary_wide;
 mod validation_extended;
 mod validation_special_cases;
 mod wizardnet_downloader;
