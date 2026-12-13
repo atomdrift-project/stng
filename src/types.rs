@@ -347,6 +347,8 @@ pub enum StringMethod {
     Utf16BeDecode,
     /// Found via XOR of two stack-placed non-printable immediate constants (e.g. BrickStorm/garble style)
     XorStackPair,
+    /// Decoded by emulating a garble `-literals` decoder in a Go binary
+    GarbleLiteral,
     /// The repeating XOR key of a whole file that decodes to a PE image,
     /// rendered `0x<hex>` (see [`recover_repeating_xor_pe`](crate::recover_repeating_xor_pe))
     XorRepeatingKey,
@@ -371,6 +373,7 @@ impl StringMethod {
             Self::Structure
             | Self::StackString
             | Self::XorStackPair
+            | Self::GarbleLiteral
             | Self::XorRepeatingKey
             | Self::InstructionPattern
             | Self::XorDecode
@@ -441,6 +444,7 @@ impl StringMethod {
             Self::Utf16LeDecode | Self::Utf16BeDecode => "utf16",
             Self::CfmlDecode => "cfml",
             Self::StackString => "stack",
+            Self::GarbleLiteral => "garble",
             // Plain extraction: no decoding to call out.
             Self::Structure
             | Self::InstructionPattern

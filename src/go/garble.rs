@@ -1,0 +1,463 @@
+//! Strings hidden by garble's `-literals` obfuscation.
+//!
+//! garble replaces each string literal with a small decoder: a closure that
+//! rebuilds the bytes with one of several randomly chosen schemes and returns
+//! `string(data)`. Whatever the scheme, the decoder ends in a call to
+//! `runtime.slicebytetostring(buf, ptr, len)` with the plaintext at `ptr`.
+//! Emulating the code that leads to that call recovers the string without
+//! knowing which scheme produced it.
+//!
+//! The gate is a vote, one linear pass over the code of a Go binary. garble
+//! hashes the name of `slicebytetostring`, so it is found as the function most
+//! often called with a stack buffer and a constant length. A
+//! literal-obfuscated binary casts hundreds of such votes and a plain one
+//! almost none, so a plain binary costs that pass and nothing more. Function
+//! names are no evidence either way: some garble builds keep `main.main`.
+//!
+//! Each call site is emulated twice at most: from the previous call in its
+//! function, which covers decoders inlined into larger functions, and then
+//! from the function's entry, which covers standalone decoders that allocate
+//! and call closures. Values the emulator cannot know stay unknown, and a
+//! string is reported only when every byte of it is known and it is printable
+//! text. A decoder that takes key bytes from another function's stack results
+//! is not followed.
+//!
+//! This module holds what the architectures share: the gate, the walk over
+//! call sites, and the machine state. [`Amd64`] and [`Arm64`] supply the
+//! instruction semantics and Go's conventions for each.
+
+mod amd64;
+mod arm64;
+
+pub(crate) use amd64::Amd64;
+pub(crate) use arm64::Arm64;
+
+use crate::{ExtractedString, StringMethod};
+use memchr::memmem;
+use std::collections::HashMap;
+
+/// Votes the winning callee needs, and its margin over the runner-up.
+const MIN_VOTES: u32 = 32;
+const VOTE_MARGIN: u32 = 8;
+/// garble obfuscates literals up to 2 KiB byte by byte.
+const MAX_LITERAL: u64 = 2048;
+/// Instructions one emulation attempt may cost across all explored paths.
+/// Decoding takes a few dozen per byte; most of a pass's time goes to call
+/// sites that are not decoders and spend the whole budget.
+const STEP_BUDGET: u32 = 30_000;
+/// Unknown branches one call site may explore both ways.
+const MAX_FORKS: usize = 8;
+/// A standalone decoder is small; larger functions are only tried from the
+/// previous call.
+const MAX_ENTRY_DISTANCE: usize = 4096;
+/// Closure calls a path may be inside at once.
+const MAX_DEPTH: u32 = 4;
+
+const STACK_TOP: u64 = 0x7FFF_0000_0000;
+const HEAP_BASE: u64 = 0x6000_0000_0000;
+const HEAP_CHUNK: u64 = 0x1000;
+
+/// A loaded range of the file: `size` bytes at address `va`, the first
+/// `file_size` of them stored at `offset` and the rest zero.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Segment {
+    pub va: u64,
+    pub size: u64,
+    pub offset: u64,
+    pub file_size: u64,
+}
+
+/// The executable's memory image, read by address.
+pub(crate) struct Image<'d> {
+    pub data: &'d [u8],
+    pub segments: Vec<Segment>,
+}
+
+impl Image<'_> {
+    fn byte(&self, va: u64) -> Option<u8> {
+        let seg = self
+            .segments
+            .iter()
+            .find(|s| va >= s.va && va - s.va < s.size)?;
+        let rel = va - seg.va;
+        if rel >= seg.file_size {
+            return Some(0);
+        }
+        let off = usize::try_from(seg.offset.checked_add(rel)?).ok()?;
+        self.data.get(off).copied()
+    }
+
+    fn contains(&self, va: u64) -> bool {
+        self.segments
+            .iter()
+            .any(|s| va >= s.va && va - s.va < s.size)
+    }
+}
+
+/// The code section: its bytes, address and file offset.
+#[derive(Clone, Copy)]
+pub(crate) struct Text<'d> {
+    pub bytes: &'d [u8],
+    pub va: u64,
+    pub offset: u64,
+}
+
+impl Text<'_> {
+    fn has(&self, va: u64) -> bool {
+        va >= self.va && va - self.va < self.bytes.len() as u64
+    }
+}
+
+/// What differs between architectures: where Go's compiler puts things, and
+/// what each instruction does.
+pub(crate) trait Arch {
+    /// The registers of the first four integer arguments, which also carry
+    /// the first results. `slicebytetostring` takes its pointer in the second
+    /// and its length in the third.
+    const ARGS: [usize; 4];
+
+    /// The length of a direct call instruction.
+    const CALL_LEN: u32;
+
+    /// A path about to execute `ip`, with a stack and nothing else known.
+    fn start(ip: u64) -> Path;
+
+    /// The offset of `slicebytetostring`: the callee that dominates calls
+    /// passing a stack buffer and a constant length.
+    fn slicebytetostring(text: &[u8]) -> Option<usize>;
+
+    /// The entry of every function that checks its stack, in address order.
+    /// A function that calls another opens with the check.
+    fn function_entries(text: &[u8]) -> Vec<usize>;
+
+    /// The offsets of the direct calls to `target`, in address order.
+    fn call_sites(text: &[u8], target: usize) -> impl Iterator<Item = usize>;
+
+    /// The offset just past the last call before `site`, decoding from
+    /// `from`: the function's entry or a later instruction in it. `None` when
+    /// the decode does not land on `site`.
+    fn after_previous_call(text: Text<'_>, from: usize, site: usize) -> Option<usize>;
+
+    /// Forgets every register a Go call may change.
+    fn after_call(path: &mut Path);
+
+    /// Executes the instruction at `path.ip`.
+    fn step(emulator: &Emulator<'_, '_>, path: &mut Path) -> Step;
+}
+
+/// Whether `section` holds Go's pclntab header, for a binary whose sections
+/// do not name it. garble randomises the header's magic number, so the header
+/// is recognised by the fields after it: two zero pad bytes, the amd64
+/// instruction quantum and pointer size, plausible function and file counts,
+/// and a text start inside the code section (Go 1.18 and later).
+pub(crate) fn has_pclntab(section: &[u8], text: &Text<'_>) -> bool {
+    memmem::find_iter(section, &[0, 0, 1, 8]).any(|at| {
+        let word = |index: usize| {
+            let from = at.checked_sub(4)? + 8 * index;
+            let bytes = section.get(from..from + 8)?;
+            Some(u64::from_le_bytes(bytes.try_into().ok()?))
+        };
+        matches!(
+            (word(1), word(2), word(3)),
+            (Some(functions), Some(files), Some(text_start))
+                if (1..1 << 24).contains(&functions) && files < 1 << 20 && text.has(text_start)
+        )
+    })
+}
+
+/// Strings decoded from garble literal decoders in the code of a Go binary,
+/// located at the call that converts each to a string. Empty unless the
+/// binary was built with garble's `-literals`.
+pub(crate) fn literals<A: Arch>(
+    image: &Image<'_>,
+    text: Text<'_>,
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    let Some(target) = A::slicebytetostring(text.bytes) else {
+        return Vec::new();
+    };
+    let started = std::time::Instant::now();
+    let entries = A::function_entries(text.bytes);
+    let mut out = Vec::new();
+    let mut sites = 0u32;
+    // The last call site seen and its function's entry.
+    let mut previous = None;
+    for site in A::call_sites(text.bytes, target) {
+        sites += 1;
+        let Some(&entry) = entries[..entries.partition_point(|&e| e <= site)].last() else {
+            continue;
+        };
+        // An earlier site in the same function is a known instruction
+        // boundary, so a large function is decoded once, not once per site.
+        let from = previous
+            .filter(|&(_, earlier)| earlier == entry)
+            .map_or(entry, |(at, _)| at);
+        previous = Some((site, entry));
+        let Some(value) = decode_site::<A>(image, text, target, entry, from, site) else {
+            continue;
+        };
+        if value.len() >= min_length {
+            let offset = text.offset + site as u64;
+            out.push(
+                ExtractedString::new(value, offset, StringMethod::GarbleLiteral)
+                    .with_data_len(A::CALL_LEN),
+            );
+        }
+    }
+    tracing::debug!(sites, strings = out.len(), elapsed = ?started.elapsed(), "garble literal decoders emulated");
+    out
+}
+
+/// The callee with the most votes, when it has enough and leads clearly.
+fn dominant(votes: &HashMap<usize, u32>) -> Option<usize> {
+    let (&best, &count) = votes.iter().max_by_key(|&(_, &n)| n)?;
+    let runner_up = votes
+        .iter()
+        .filter(|&(&t, _)| t != best)
+        .map(|(_, &n)| n)
+        .max()
+        .unwrap_or(0);
+    (count >= MIN_VOTES && count >= runner_up.saturating_mul(VOTE_MARGIN)).then_some(best)
+}
+
+/// The string handed to the `slicebytetostring` call at `site`, in the
+/// function at `entry`. `from` is where instruction decoding can start: the
+/// entry, or an earlier call site in the same function.
+fn decode_site<A: Arch>(
+    image: &Image<'_>,
+    text: Text<'_>,
+    target: usize,
+    entry: usize,
+    from: usize,
+    site: usize,
+) -> Option<String> {
+    let start = A::after_previous_call(text, from, site)?;
+    let goal = text.va + site as u64;
+    let callee = text.va + target as u64;
+    let run = |from: usize, follow_calls: bool| {
+        Emulator {
+            image,
+            text,
+            goal,
+            callee,
+            follow_calls,
+        }
+        .run::<A>(text.va + from as u64)
+    };
+    run(start, false).or_else(|| {
+        (start != entry && site - entry <= MAX_ENTRY_DISTANCE)
+            .then(|| run(entry, true))
+            .flatten()
+    })
+}
+
+/// The status flags; `None` is a flag whose value is not known. `carry` holds
+/// the architecture's own carry flag: after a subtraction that is a borrow on
+/// x86-64 and its inverse on arm64.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Flags {
+    zero: Option<bool>,
+    sign: Option<bool>,
+    carry: Option<bool>,
+    overflow: Option<bool>,
+}
+
+/// One execution path: registers, flags and the bytes it has written.
+#[derive(Clone)]
+pub(crate) struct Path {
+    ip: u64,
+    /// General registers by the architecture's own numbering; arm64 keeps
+    /// the stack pointer in 31.
+    regs: [Option<u64>; 32],
+    /// Vector registers, each known whole or not at all.
+    vectors: [Option<u128>; 32],
+    flags: Flags,
+    /// Bytes written so far; `None` is a byte overwritten with an unknown.
+    mem: HashMap<u64, Option<u8>>,
+    heap: u64,
+    depth: u32,
+}
+
+impl Path {
+    fn new(ip: u64) -> Self {
+        Self {
+            ip,
+            regs: [None; 32],
+            vectors: [None; 32],
+            flags: Flags::default(),
+            mem: HashMap::new(),
+            heap: HEAP_BASE,
+            depth: 0,
+        }
+    }
+
+    fn alloc(&mut self) -> u64 {
+        let at = self.heap;
+        self.heap += HEAP_CHUNK;
+        at
+    }
+
+    fn heap_ptr(&self, va: u64) -> bool {
+        (HEAP_BASE..self.heap).contains(&va)
+    }
+
+    fn byte(&self, image: &Image<'_>, va: u64) -> Option<u8> {
+        if let Some(&written) = self.mem.get(&va) {
+            return written;
+        }
+        if self.heap_ptr(va) {
+            return Some(0);
+        }
+        image.byte(va)
+    }
+
+    /// The little-endian value of `size` bytes at `va`, at most eight.
+    fn load(&self, image: &Image<'_>, va: u64, size: usize) -> Option<u64> {
+        (0..size.min(8)).try_fold(0u64, |value, i| {
+            let byte = self.byte(image, va.wrapping_add(i as u64))?;
+            Some(value | u64::from(byte) << (i * 8))
+        })
+    }
+
+    /// The 16 bytes at `va`.
+    fn load_vector(&self, image: &Image<'_>, va: u64) -> Option<u128> {
+        (0u64..16).try_fold(0u128, |value, i| {
+            let byte = self.byte(image, va.wrapping_add(i))?;
+            Some(value | u128::from(byte) << (i * 8))
+        })
+    }
+
+    fn store(&mut self, va: u64, size: usize, value: Option<u64>) {
+        for i in 0..size {
+            // A value is at most eight bytes; anything wider is unknown.
+            let byte = value.and_then(|v| v.to_le_bytes().get(i).copied());
+            self.mem.insert(va.wrapping_add(i as u64), byte);
+        }
+    }
+
+    fn store_vector(&mut self, va: u64, value: Option<u128>) {
+        for (i, offset) in (0u64..16).enumerate() {
+            let byte = value.map(|v| v.to_le_bytes()[i]);
+            self.mem.insert(va.wrapping_add(offset), byte);
+        }
+    }
+}
+
+pub(crate) enum Step {
+    Next,
+    /// An unknown condition: continue here, and also at this address.
+    Fork(u64),
+    /// The goal call was reached with this string.
+    Done(String),
+    /// The path cannot go on, or reached the goal without a string.
+    Dead,
+}
+
+pub(crate) struct Emulator<'a, 'd> {
+    image: &'a Image<'d>,
+    text: Text<'d>,
+    /// Address of the call whose arguments are the answer.
+    goal: u64,
+    /// Address of `slicebytetostring`.
+    callee: u64,
+    /// Whether other calls are modelled, or end the path.
+    follow_calls: bool,
+}
+
+fn mask(size: usize) -> u64 {
+    if size >= 8 {
+        u64::MAX
+    } else {
+        (1u64 << (size * 8)) - 1
+    }
+}
+
+fn sign_bit(value: u64, size: usize) -> bool {
+    value >> (size * 8 - 1) & 1 == 1
+}
+
+fn sign_extend(value: u64, size: usize) -> u64 {
+    if size >= 8 {
+        return value;
+    }
+    let shift = 64 - size * 8;
+    ((value << shift).cast_signed() >> shift).cast_unsigned()
+}
+
+impl Emulator<'_, '_> {
+    /// Explore paths from `start` until one reaches the goal call with a
+    /// fully known string.
+    fn run<A: Arch>(&self, start: u64) -> Option<String> {
+        let mut pending = vec![A::start(start)];
+        let mut forks = 0;
+        let mut steps = STEP_BUDGET;
+        while let Some(mut path) = pending.pop() {
+            loop {
+                steps = steps.checked_sub(1)?;
+                match A::step(self, &mut path) {
+                    Step::Next => {}
+                    Step::Fork(other) => {
+                        if forks < MAX_FORKS {
+                            forks += 1;
+                            let mut branch = path.clone();
+                            branch.ip = other;
+                            pending.push(branch);
+                        }
+                    }
+                    Step::Done(value) => return Some(value),
+                    Step::Dead => break,
+                }
+            }
+        }
+        None
+    }
+
+    /// The bytes `slicebytetostring` is about to convert, when they form
+    /// printable text.
+    fn result<A: Arch>(&self, path: &Path) -> Option<String> {
+        let ptr = path.regs[A::ARGS[1]]?;
+        let len = path.regs[A::ARGS[2]]?;
+        if len == 0 || len > MAX_LITERAL {
+            return None;
+        }
+        let bytes: Vec<u8> = (0..len)
+            .map(|i| path.byte(self.image, ptr.wrapping_add(i)))
+            .collect::<Option<_>>()?;
+        let value = String::from_utf8(bytes).ok()?;
+        value
+            .chars()
+            .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+            .then_some(value)
+    }
+
+    /// A direct call to a runtime function the emulator cannot name, modelled
+    /// by its arguments.
+    fn runtime_call<A: Arch>(&self, path: &mut Path) {
+        let [first, second, third, fourth] = A::ARGS.map(|i| path.regs[i]);
+        let grown = match (first, second, third, fourth) {
+            // growslice(oldPtr, newLen, oldCap, num, type): the old bytes in
+            // a larger buffer.
+            (Some(old), Some(new_len), Some(_), Some(num))
+                if (old == 0 || path.heap_ptr(old)) && new_len <= HEAP_CHUNK && num <= new_len =>
+            {
+                let fresh = path.alloc();
+                for i in 0..new_len - num {
+                    let byte = path.byte(self.image, old.wrapping_add(i));
+                    path.store(fresh + i, 1, byte.map(u64::from));
+                }
+                Some((fresh, new_len))
+            }
+            _ => None,
+        };
+        // newobject(type): zeroed memory. Any other call: unknown results.
+        let object = first.is_some_and(|va| self.image.contains(va) && !self.text.has(va));
+        A::after_call(path);
+        if let Some((fresh, new_len)) = grown {
+            path.regs[A::ARGS[0]] = Some(fresh);
+            path.regs[A::ARGS[1]] = Some(new_len);
+            path.regs[A::ARGS[2]] = Some(HEAP_CHUNK);
+        } else if object {
+            path.regs[A::ARGS[0]] = Some(path.alloc());
+        }
+    }
+}

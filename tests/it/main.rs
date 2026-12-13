@@ -26,6 +26,7 @@ mod does_nothing_windows;
 mod double_obfuscation;
 mod dynamichub_arm64_xor;
 mod fuzzy_base64;
+mod garble_literals;
 mod go_raw_fallback;
 mod go_reflection_tags;
 mod go_stored_string_table;

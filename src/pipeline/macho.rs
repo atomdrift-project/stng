@@ -109,6 +109,7 @@ pub(super) fn scan_thin<'d>(
         // Thin binary: the slice is the whole file, so no slice base.
         strings.extend(extractor.extract_macho(macho, 0));
         strings.extend(extract_macho_pclntab_strings(macho, data, 0, min_length));
+        strings.extend(garble_literals(macho, data, 0, min_length));
 
         // Raw scan fallback for Go shared libraries / cgo binaries.
         // Skip raw-scanning the Go string-blob sections — strings there
@@ -247,6 +248,7 @@ pub(super) fn scan_fat<'d>(
                     strings.extend(extract_macho_pclntab_strings(
                         &macho, data, slice_base, min_length,
                     ));
+                    strings.extend(garble_literals(&macho, data, slice_base, min_length));
                 } else if binary::macho_is_rust(&macho) {
                     let extractor = RustStringExtractor::new(min_length);
                     strings.extend(extractor.extract_macho(&macho, slice_base));
@@ -269,6 +271,7 @@ pub(super) fn scan_fat<'d>(
                 strings.extend(extract_macho_pclntab_strings(
                     &macho, data, slice_base, min_length,
                 ));
+                strings.extend(garble_literals(&macho, data, slice_base, min_length));
 
                 // Raw scan fallback, skipping the packed Go string blobs
                 // (see `elf_go_skip_ranges`).
@@ -434,6 +437,60 @@ fn apply_entitlements(
         }
     }
     strings.extend(entitlements);
+}
+
+/// Strings decoded from garble `-literals` decoders in an x86-64 or arm64 Go
+/// Mach-O slice. Returns at once for a binary whose pclntab still names `main.main`.
+fn garble_literals(
+    macho: &MachO<'_>,
+    data: &[u8],
+    slice_base: u64,
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    use crate::go::garble::{Amd64, Arm64, Image, Segment, Text, literals};
+    use goblin::mach::constants::cputype::{CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+    let section = |want: &str| {
+        let sec = macho
+            .segments
+            .iter()
+            .filter_map(|seg| seg.sections().ok())
+            .flatten()
+            .map(|(sec, _)| sec)
+            .find(|sec| sec.name().is_ok_and(|n| n == want))?;
+        let offset = slice_base.checked_add(u64::from(sec.offset))?;
+        Some((
+            sec.addr,
+            offset,
+            binary::file_range(data, offset, sec.size)?,
+        ))
+    };
+    // The pclntab section is the evidence that this is Go code.
+    let (Some((text_va, text_offset, text_bytes)), Some(_)) =
+        (section("__text"), section("__gopclntab"))
+    else {
+        return Vec::new();
+    };
+    let segments = macho
+        .segments
+        .iter()
+        .map(|seg| Segment {
+            va: seg.vmaddr,
+            size: seg.vmsize,
+            offset: slice_base.saturating_add(seg.fileoff),
+            file_size: seg.filesize,
+        })
+        .collect();
+    let image = Image { data, segments };
+    let text = Text {
+        bytes: text_bytes,
+        va: text_va,
+        offset: text_offset,
+    };
+    match macho.header.cputype {
+        CPU_TYPE_X86_64 => literals::<Amd64>(&image, text, min_length),
+        CPU_TYPE_ARM64 => literals::<Arm64>(&image, text, min_length),
+        _ => Vec::new(),
+    }
 }
 
 /// Go function and package names from a Mach-O `__gopclntab` section.

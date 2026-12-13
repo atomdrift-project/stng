@@ -155,7 +155,15 @@ fn scan_go(
     // deduplication downstream is deterministic.
     let skip = elf_go_skip_ranges(elf, scan_data.len());
     let split = crate::par::splits(scan_data.len());
-    let [go_strings, pcln_res, raw_all, wide_res, ip_res, stack_res] = parallel(
+    let [
+        go_strings,
+        pcln_res,
+        raw_all,
+        wide_res,
+        ip_res,
+        stack_res,
+        garble_res,
+    ] = parallel(
         split,
         [
             &|| GoStringExtractor::new(min_length).extract_elf(elf, scan_data),
@@ -164,6 +172,7 @@ fn scan_go(
             &|| extract_wide_strings(scan_data, min_length, segments, &skip),
             &|| scan_binary_ips(scan_data, min_length, elf.header.e_machine, Some(elf), None),
             &|| extract_go_text_xor_strings(elf, scan_data, min_length),
+            &|| extract_garble_literals(elf, scan_data, min_length),
         ],
     );
     // A section name is only the file's claim. Without Go structures
@@ -187,7 +196,53 @@ fn scan_go(
     strings.extend(wide_res);
     strings.extend(ip_res);
     strings.extend(stack_res);
+    strings.extend(garble_res);
     is_go
+}
+
+/// Strings decoded from garble `-literals` decoders in an x86-64 Go ELF. The
+/// arm64 back end waits for an arm64 ELF sample to test it against.
+fn extract_garble_literals(
+    elf: &goblin::elf::Elf<'_>,
+    scan_data: &[u8],
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    use crate::go::garble::{Amd64, Image, Segment, Text, literals};
+    if elf.header.e_machine != goblin::elf::header::EM_X86_64 {
+        return Vec::new();
+    }
+    let section = |name: &str| {
+        let sh = elf
+            .section_headers
+            .iter()
+            .find(|sh| elf.shdr_strtab.get_at(sh.sh_name) == Some(name))?;
+        Some((sh, binary::file_range(scan_data, sh.sh_offset, sh.sh_size)?))
+    };
+    // The pclntab section is the evidence that this is Go code.
+    let (Some((text, text_bytes)), Some(_)) = (section(".text"), section(".gopclntab")) else {
+        return Vec::new();
+    };
+    let segments = elf
+        .program_headers
+        .iter()
+        .filter(|ph| ph.p_type == goblin::elf::program_header::PT_LOAD)
+        .map(|ph| Segment {
+            va: ph.p_vaddr,
+            size: ph.p_memsz,
+            offset: ph.p_offset,
+            file_size: ph.p_filesz,
+        })
+        .collect();
+    let image = Image {
+        data: scan_data,
+        segments,
+    };
+    let text = Text {
+        bytes: text_bytes,
+        va: text.sh_addr,
+        offset: text.sh_offset,
+    };
+    literals::<Amd64>(&image, text, min_length)
 }
 
 /// Extract XOR-obfuscated stack-pair strings from a Go ELF binary's `.text`

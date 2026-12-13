@@ -63,6 +63,10 @@ pub(super) fn scan<'d>(
         tracing::debug!(elapsed = ?t_pcln.elapsed(), "Go PE pclntab scan finished");
     }
 
+    // Not gated on the Go section names above: stripped and externally linked
+    // garble builds have none.
+    strings.extend(garble_literals(pe, data, min_length));
+
     // Rust PE binaries pack `&'static str` data into `.rdata` the
     // same way Go does; structure-based slicing recovers individual
     // entries that the raw scanner would otherwise glue into one
@@ -186,6 +190,54 @@ fn rdata_pclntab_strings(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Ext
         strings.extend(nulls);
     }
     strings
+}
+
+/// Strings decoded from garble `-literals` decoders in an x86-64 Go PE.
+/// Costs one search of the data sections for Go's pclntab header, and returns
+/// at once when there is none or it still names `main.main`.
+fn garble_literals(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<ExtractedString> {
+    use crate::go::garble::{Amd64, Image, Segment, Text, has_pclntab, literals};
+    if pe.header.coff_header.machine != goblin::pe::header::COFF_MACHINE_X86_64 {
+        return Vec::new();
+    }
+    let base = pe.image_base;
+    let bytes = |sec: &goblin::pe::section_table::SectionTable| {
+        binary::file_range_clamped(
+            data,
+            u64::from(sec.pointer_to_raw_data),
+            u64::from(sec.size_of_raw_data),
+        )
+    };
+    let code = goblin::pe::section_table::IMAGE_SCN_MEM_EXECUTE;
+    let Some(text) = pe.sections.iter().find_map(|sec| {
+        (sec.characteristics & code != 0).then_some(Text {
+            bytes: bytes(sec)?,
+            va: base + u64::from(sec.virtual_address),
+            offset: u64::from(sec.pointer_to_raw_data),
+        })
+    }) else {
+        return Vec::new();
+    };
+    let go = pe
+        .sections
+        .iter()
+        .filter(|sec| sec.characteristics & code == 0)
+        .filter_map(bytes)
+        .any(|section| has_pclntab(section, &text));
+    if !go {
+        return Vec::new();
+    }
+    let segments = pe
+        .sections
+        .iter()
+        .map(|sec| Segment {
+            va: base + u64::from(sec.virtual_address),
+            size: u64::from(sec.virtual_size.max(sec.size_of_raw_data)),
+            offset: u64::from(sec.pointer_to_raw_data),
+            file_size: u64::from(sec.size_of_raw_data),
+        })
+        .collect();
+    literals::<Amd64>(&Image { data, segments }, text, min_length)
 }
 
 /// The PDB path from the CodeView (RSDS) debug record. It sits in `.rdata`,

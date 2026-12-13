@@ -166,6 +166,7 @@ fn print_string(out: &mut impl Write, s: &ExtractedString, style: &Style) -> io:
         s.method,
         StringMethod::XorDecode
             | StringMethod::XorStackPair
+            | StringMethod::GarbleLiteral
             | StringMethod::XorRepeatingKey
             | StringMethod::Base64Decode
             | StringMethod::Base64ObfuscatedDecode
