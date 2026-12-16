@@ -1,6 +1,6 @@
 [package]
 name = "stng"
-version = "3.1.0"
+version = "3.2.0"
 edition = "2024"
 # Build on any rustc within ~2 releases of current stable; edition 2024 implies
 # the MSRV-aware resolver, so this also caps dependency versions.
@@ -19,7 +19,7 @@ goblin = "0.10"
 # No `rev`: callers hand stng their own `binform::Binary` values, so they must
 # resolve binform from the same source; Cargo treats `git = url` and
 # `git = url, rev = …` as different crates. Cargo.lock records the commit.
-binform = { git = "https://github.com/atomdrift-project/binform.git", version = "0.9", default-features = false }
+binform = { git = "https://github.com/atomdrift-project/binform.git", version = "1.0", default-features = false }
 
 # Pattern matching
 regex = "1.13"

@@ -2,6 +2,25 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
+## 3.2.0 (2026-12-16)
+
+### Features
+
+- Emulate Go `garble -literals` decoders across ELF, PE and Mach-O on x86-64 and arm64, stripped headers and all.
+- Recover garble 0.18 proxy and shared literal decoders without knowing their scheme, reported as `garble`.
+- Extend the x86 XOR interpreter to x86-64 Mach-O slices, `bswap` keystreams, and copy loops ahead of decoders.
+- Scan unknown binary formats like shortcuts and compound files for UTF-16 strings, not just unparsed `MZ` files.
+- Decode URL-safe Base64 and reversed padded payloads like `base64 | rev`, rejecting mixed alphabets.
+- Inflate Base64-wrapped gzip payloads with CRC checks under the existing decompression budget.
+
+### Fixes
+
+- Stop mistaking XOR-masked loop-counter tables for decoded strings in the x86 replay interpreter.
+
+### Optimizations
+
+- Check Base64 shape before rotating ROT13 candidates, avoiding useless allocations on nearly every string.
+
 ## 3.1.0 (2026-12-08)
 
 ### Features
