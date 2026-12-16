@@ -867,13 +867,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "tree-sitter"
-version = "0.28.0"
-source = "git+https://github.com/tstromberg/tree-sitter?rev=10d5d1372be200e04480a6b1d6780229c5b1ee79#10d5d1372be200e04480a6b1d6780229c5b1ee79"
-
-[[patch.unused]]
-name = "tree-sitter-language"
-version = "0.1.8"
-source = "git+https://github.com/tstromberg/tree-sitter?rev=10d5d1372be200e04480a6b1d6780229c5b1ee79#10d5d1372be200e04480a6b1d6780229c5b1ee79"
