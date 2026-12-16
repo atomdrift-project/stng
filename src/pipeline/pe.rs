@@ -192,14 +192,17 @@ fn rdata_pclntab_strings(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Ext
     strings
 }
 
-/// Strings decoded from garble `-literals` decoders in an x86-64 Go PE.
+/// Strings decoded from garble `-literals` decoders in an x86-64 or arm64 Go PE.
 /// Costs one search of the data sections for Go's pclntab header, and returns
-/// at once when there is none or it still names `main.main`.
+/// at once when there is none.
 fn garble_literals(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<ExtractedString> {
-    use crate::go::garble::{Amd64, Image, Segment, Text, has_pclntab, literals};
-    if pe.header.coff_header.machine != goblin::pe::header::COFF_MACHINE_X86_64 {
-        return Vec::new();
-    }
+    use crate::go::garble::{Amd64, Arm64, Image, Segment, Text, has_pclntab, literals};
+    use goblin::pe::header::{COFF_MACHINE_ARM64, COFF_MACHINE_X86_64};
+    let quantum = match pe.header.coff_header.machine {
+        COFF_MACHINE_X86_64 => 1u8,
+        COFF_MACHINE_ARM64 => 4u8,
+        _ => return Vec::new(),
+    };
     let base = pe.image_base;
     let bytes = |sec: &goblin::pe::section_table::SectionTable| {
         binary::file_range_clamped(
@@ -223,7 +226,7 @@ fn garble_literals(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Extracted
         .iter()
         .filter(|sec| sec.characteristics & code == 0)
         .filter_map(bytes)
-        .any(|section| has_pclntab(section, &text));
+        .any(|section| has_pclntab(section, &text, quantum));
     if !go {
         return Vec::new();
     }
@@ -237,7 +240,12 @@ fn garble_literals(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Extracted
             file_size: u64::from(sec.size_of_raw_data),
         })
         .collect();
-    literals::<Amd64>(&Image { data, segments }, text, min_length)
+    let image = Image { data, segments };
+    match pe.header.coff_header.machine {
+        COFF_MACHINE_X86_64 => literals::<Amd64>(&image, text, min_length),
+        COFF_MACHINE_ARM64 => literals::<Arm64>(&image, text, min_length),
+        _ => Vec::new(),
+    }
 }
 
 /// The PDB path from the CodeView (RSDS) debug record. It sits in `.rdata`,

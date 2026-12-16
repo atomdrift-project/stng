@@ -61,8 +61,10 @@ pub(super) fn scan<'d>(
         let fresh = unclaimed_raw_strings(raw, &strings, min_length);
         strings.extend(fresh);
     } else {
-        // Unknown ELF (C, C++, assembly, etc.): caller strings + raw scan.
+        // Unknown ELF (C, C++, assembly, or section-stripped Go): raw scan,
+        // plus garble literal recovery if a Go pclntab lives in PT_LOAD.
         strings.extend(extract_raw_strings(scan_data, min_length, &segments, &[]));
+        strings.extend(extract_garble_literals(elf, scan_data, min_length));
     }
 
     // Wide strings, network IPs, and stack strings for non-Go ELF.
@@ -200,17 +202,23 @@ fn scan_go(
     is_go
 }
 
-/// Strings decoded from garble `-literals` decoders in an x86-64 Go ELF. The
-/// arm64 back end waits for an arm64 ELF sample to test it against.
+/// Strings decoded from garble `-literals` decoders in an x86-64 or arm64 Go
+/// ELF. Falls back to PT_LOAD + pclntab header scanning when section headers
+/// are stripped or `.gopclntab` is renamed.
 fn extract_garble_literals(
     elf: &goblin::elf::Elf<'_>,
     scan_data: &[u8],
     min_length: usize,
 ) -> Vec<ExtractedString> {
-    use crate::go::garble::{Amd64, Image, Segment, Text, literals};
-    if elf.header.e_machine != goblin::elf::header::EM_X86_64 {
-        return Vec::new();
-    }
+    use crate::go::garble::{Amd64, Arm64, Image, Segment, Text, has_pclntab, literals};
+    use goblin::elf::header::{EM_AARCH64, EM_X86_64};
+    use goblin::elf::program_header::{PF_X, PT_LOAD};
+
+    let quantum = match elf.header.e_machine {
+        EM_X86_64 => 1u8,
+        EM_AARCH64 => 4u8,
+        _ => return Vec::new(),
+    };
     let section = |name: &str| {
         let sh = elf
             .section_headers
@@ -218,14 +226,10 @@ fn extract_garble_literals(
             .find(|sh| elf.shdr_strtab.get_at(sh.sh_name) == Some(name))?;
         Some((sh, binary::file_range(scan_data, sh.sh_offset, sh.sh_size)?))
     };
-    // The pclntab section is the evidence that this is Go code.
-    let (Some((text, text_bytes)), Some(_)) = (section(".text"), section(".gopclntab")) else {
-        return Vec::new();
-    };
-    let segments = elf
+    let segments: Vec<Segment> = elf
         .program_headers
         .iter()
-        .filter(|ph| ph.p_type == goblin::elf::program_header::PT_LOAD)
+        .filter(|ph| ph.p_type == PT_LOAD)
         .map(|ph| Segment {
             va: ph.p_vaddr,
             size: ph.p_memsz,
@@ -233,16 +237,54 @@ fn extract_garble_literals(
             file_size: ph.p_filesz,
         })
         .collect();
+
+    let text = if let (Some((sh, text_bytes)), Some(_)) = (section(".text"), section(".gopclntab"))
+    {
+        Text {
+            bytes: text_bytes,
+            va: sh.sh_addr,
+            offset: sh.sh_offset,
+        }
+    } else {
+        // Stripped section table or renamed `.gopclntab`: locate the executable
+        // PT_LOAD and verify Go's pclntab header in a readable load segment.
+        let Some(exec_ph) = elf
+            .program_headers
+            .iter()
+            .find(|ph| ph.p_type == PT_LOAD && ph.p_flags & PF_X != 0)
+        else {
+            return Vec::new();
+        };
+        let Some(text_bytes) = binary::file_range(scan_data, exec_ph.p_offset, exec_ph.p_filesz)
+        else {
+            return Vec::new();
+        };
+        let text = Text {
+            bytes: text_bytes,
+            va: exec_ph.p_vaddr,
+            offset: exec_ph.p_offset,
+        };
+        let go = elf
+            .program_headers
+            .iter()
+            .filter(|ph| ph.p_type == PT_LOAD && ph.p_flags & PF_X == 0)
+            .filter_map(|ph| binary::file_range(scan_data, ph.p_offset, ph.p_filesz))
+            .any(|seg| has_pclntab(seg, &text, quantum));
+        if !go {
+            return Vec::new();
+        }
+        text
+    };
+
     let image = Image {
         data: scan_data,
         segments,
     };
-    let text = Text {
-        bytes: text_bytes,
-        va: text.sh_addr,
-        offset: text.sh_offset,
-    };
-    literals::<Amd64>(&image, text, min_length)
+    match elf.header.e_machine {
+        EM_X86_64 => literals::<Amd64>(&image, text, min_length),
+        EM_AARCH64 => literals::<Arm64>(&image, text, min_length),
+        _ => Vec::new(),
+    }
 }
 
 /// Extract XOR-obfuscated stack-pair strings from a Go ELF binary's `.text`

@@ -147,11 +147,13 @@ pub(crate) trait Arch {
 
 /// Whether `section` holds Go's pclntab header, for a binary whose sections
 /// do not name it. garble randomises the header's magic number, so the header
-/// is recognised by the fields after it: two zero pad bytes, the amd64
-/// instruction quantum and pointer size, plausible function and file counts,
-/// and a text start inside the code section (Go 1.18 and later).
-pub(crate) fn has_pclntab(section: &[u8], text: &Text<'_>) -> bool {
-    memmem::find_iter(section, &[0, 0, 1, 8]).any(|at| {
+/// is recognised by the fields after it: two zero pad bytes, the architecture
+/// instruction quantum (`1` on amd64, `4` on arm64) and pointer size (`8`),
+/// plausible function and file counts, and a text start inside the code
+/// section (Go 1.18 and later).
+pub(crate) fn has_pclntab(section: &[u8], text: &Text<'_>, quantum: u8) -> bool {
+    let needle = [0, 0, quantum, 8];
+    memmem::find_iter(section, &needle).any(|at| {
         let word = |index: usize| {
             let from = at.checked_sub(4)? + 8 * index;
             let bytes = section.get(from..from + 8)?;
@@ -459,5 +461,67 @@ impl Emulator<'_, '_> {
         } else if object {
             path.regs[A::ARGS[0]] = Some(path.alloc());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn has_pclntab_recognizes_amd64_and_arm64_quanta() {
+        let text = Text {
+            bytes: &[0u8; 0x1000],
+            va: 0x40_1000,
+            offset: 0x1000,
+        };
+        let make_header = |quantum: u8| {
+            let mut buf = vec![0xDE, 0xAD, 0xBE, 0xEF, 0, 0, quantum, 8];
+            buf.extend_from_slice(&500u64.to_le_bytes()); // nfunc
+            buf.extend_from_slice(&42u64.to_le_bytes()); // nfiles
+            buf.extend_from_slice(&0x40_1000u64.to_le_bytes()); // textStart
+            buf
+        };
+        let amd64_hdr = make_header(1);
+        let arm64_hdr = make_header(4);
+        assert!(has_pclntab(&amd64_hdr, &text, 1));
+        assert!(!has_pclntab(&amd64_hdr, &text, 4));
+        assert!(has_pclntab(&arm64_hdr, &text, 4));
+        assert!(!has_pclntab(&arm64_hdr, &text, 1));
+    }
+
+    #[test]
+    fn amd64_voter_handles_disp32_and_intervening_rax_setup() {
+        // Place dummy callee at offset 0x2000; emit 36 varied call sites to it.
+        let target = 0x2000usize;
+        let mut text = vec![0x90u8; 0x3000];
+        let emit_call = |buf: &mut [u8], pos: usize| {
+            let rel = (target as isize - (pos + 5) as isize) as i32;
+            buf[pos] = 0xE8;
+            buf[pos + 1..pos + 5].copy_from_slice(&rel.to_le_bytes());
+        };
+        let mut pos = 0x100;
+        for i in 0..12 {
+            // 1. lea rbx, [rsp+disp32]; mov ecx, 16; call target
+            text[pos..pos + 8].copy_from_slice(&[0x48, 0x8D, 0x9C, 0x24, 0x90, 0x01, 0x00, 0x00]);
+            text[pos + 8..pos + 13].copy_from_slice(&[0xB9, 16, 0, 0, 0]);
+            emit_call(&mut text, pos + 13);
+            pos += 24;
+
+            // 2. lea rbx, [rsp+d8]; xor eax, eax; mov ecx, 24; call target
+            text[pos..pos + 5].copy_from_slice(&[0x48, 0x8D, 0x5C, 0x24, 0x20]);
+            text[pos + 5..pos + 7].copy_from_slice(&[0x31, 0xC0]);
+            text[pos + 7..pos + 12].copy_from_slice(&[0xB9, 24, 0, 0, 0]);
+            emit_call(&mut text, pos + 12);
+            pos += 24;
+
+            // 3. mov ecx, 12; lea rbx, [rsp+d8]; lea rax, [rsp+d8]; call target
+            text[pos..pos + 5].copy_from_slice(&[0xB9, 12, 0, 0, 0]);
+            text[pos + 5..pos + 10].copy_from_slice(&[0x48, 0x8D, 0x5C, 0x24, 0x30]);
+            text[pos + 10..pos + 15].copy_from_slice(&[0x48, 0x8D, 0x44, 0x24, 0x40]);
+            emit_call(&mut text, pos + 15);
+            pos += 24 + (i % 2);
+        }
+        assert_eq!(Amd64::slicebytetostring(&text), Some(target));
     }
 }

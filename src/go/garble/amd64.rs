@@ -6,8 +6,8 @@
 //! drops a store whose address is unknown.
 
 use super::{
-    Arch, Emulator, Flags, Image, MAX_DEPTH, Path, STACK_TOP, Step, Text, dominant, mask, sign_bit,
-    sign_extend,
+    Arch, Emulator, Flags, Image, MAX_DEPTH, MAX_LITERAL, Path, STACK_TOP, Step, Text, dominant,
+    mask, sign_bit, sign_extend,
 };
 use iced_x86::{ConditionCode, Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
 use memchr::{memchr_iter, memmem};
@@ -37,21 +37,32 @@ impl Arch for Amd64 {
         path
     }
 
-    /// The callee of `lea rbx, [rsp+d8]; mov ecx, imm; call`.
+    /// The callee of `lea rbx, [rsp+disp]` + `mov ecx, imm` + `call`,
+    /// tolerating `disp32` stack offsets, reversed arg order, and an
+    /// intervening `rax` (`*tmpBuf`) setup such as `xor eax, eax` or
+    /// `lea rax, [rsp+disp]`.
     fn slicebytetostring(text: &[u8]) -> Option<usize> {
         let mut votes: HashMap<usize, u32> = HashMap::new();
-        for at in memmem::find_iter(text, &[0x48, 0x8D, 0x5C, 0x24]) {
-            // lea rbx,[rsp+d8] (5) ; B9 imm32 (5) ; E8 rel32 (5)
-            let Some(tail) = text.get(at + 5..at + 15) else {
-                break;
-            };
-            if tail[0] == 0xB9
-                && tail[3] == 0
-                && tail[4] == 0
-                && tail[5] == 0xE8
-                && let Some(target) = call_target(text, at + 10)
-            {
-                *votes.entry(target).or_default() += 1;
+        for &(prefix, lea_len) in &[
+            (&[0x48u8, 0x8D, 0x5C, 0x24][..], 5usize),
+            (&[0x48u8, 0x8D, 0x9C, 0x24][..], 8usize),
+        ] {
+            for at in memmem::find_iter(text, prefix) {
+                let after = at + lea_len;
+                let call_at = match_len_then_call(text, after).or_else(|| {
+                    // Reversed order: `mov ecx, imm` right before `lea rbx`,
+                    // optionally followed by `rax` setup then `call`.
+                    let before = at.checked_sub(5)?;
+                    has_mov_ecx_len(text, before).then(|| {
+                        let skip = rax_setup_len(text, after);
+                        (text.get(after + skip) == Some(&0xE8)).then_some(after + skip)
+                    })?
+                });
+                if let Some(site) = call_at
+                    && let Some(target) = call_target(text, site)
+                {
+                    *votes.entry(target).or_default() += 1;
+                }
             }
         }
         dominant(&votes)
@@ -629,6 +640,48 @@ fn add_flags(a: u64, b: u64, size: usize) -> (u64, Flags) {
         ),
     };
     (result, flags)
+}
+
+/// Returns whether `text[at..at+5]` is `mov ecx, imm32` with a plausible
+/// literal length (`1..=MAX_LITERAL`).
+fn has_mov_ecx_len(text: &[u8], at: usize) -> bool {
+    let Some(&[0xB9, lo, hi, 0, 0]) = text.get(at..).and_then(<[u8]>::first_chunk::<5>) else {
+        return false;
+    };
+    let len = u64::from(u16::from_le_bytes([lo, hi]));
+    (1..=MAX_LITERAL).contains(&len)
+}
+
+/// Byte length of an optional `rax` (`*tmpBuf`) setup instruction at `at`:
+/// `xor eax, eax` (`31 C0`), `xor rax, rax` (`48 31 C0`), `lea rax, [rsp+d8]`
+/// (`48 8D 44 24 d8`), or `lea rax, [rsp+d32]` (`48 8D 84 24 d32`).
+fn rax_setup_len(text: &[u8], at: usize) -> usize {
+    let rest = text.get(at..).unwrap_or_default();
+    if rest.starts_with(&[0x31, 0xC0]) {
+        2
+    } else if rest.starts_with(&[0x48, 0x31, 0xC0]) {
+        3
+    } else if rest.starts_with(&[0x48, 0x8D, 0x44, 0x24]) && rest.len() >= 5 {
+        5
+    } else if rest.starts_with(&[0x48, 0x8D, 0x84, 0x24]) && rest.len() >= 8 {
+        8
+    } else {
+        0
+    }
+}
+
+/// Matches `[rax setup?] mov ecx, imm [rax setup?] call` starting at `at`,
+/// returning the byte offset of the `0xE8` `call` opcode.
+fn match_len_then_call(text: &[u8], at: usize) -> Option<usize> {
+    let s1 = rax_setup_len(text, at);
+    let len_at = at + s1;
+    if !has_mov_ecx_len(text, len_at) {
+        return None;
+    }
+    let after_len = len_at + 5;
+    let s2 = rax_setup_len(text, after_len);
+    let call_at = after_len + s2;
+    (text.get(call_at) == Some(&0xE8)).then_some(call_at)
 }
 
 fn sub_flags(a: u64, b: u64, size: usize) -> (u64, Flags) {

@@ -295,3 +295,78 @@ fn pe_signed_loader_7() {
         ],
     );
 }
+
+/// Zero out the ELF64 section header table pointers (`e_shoff`, `e_shnum`,
+/// `e_shstrndx`) to simulate `sstrip`/section-header stripping.
+fn strip_elf64_section_headers(data: &[u8]) -> Vec<u8> {
+    let mut stripped = data.to_vec();
+    stripped[40..48].fill(0);
+    stripped[60..64].fill(0);
+    stripped
+}
+
+fn assert_decodes_bytes(label: &str, data: &[u8], want: &[&str]) {
+    let extracted = stng::extract_strings_with_options(data, &ExtractOptions::new(4));
+    for &value in want {
+        assert!(
+            memchr::memmem::find(data, value.as_bytes()).is_none(),
+            "{label}: {value:?} is in the file as text, so it proves nothing"
+        );
+        assert!(
+            extracted
+                .iter()
+                .any(|s| s.value == value && s.method == StringMethod::GarbleLiteral),
+            "{label}: garble literal not recovered: {value:?}"
+        );
+    }
+}
+
+/// Real amd64 garble ELF with its section headers stripped: must still recover
+/// garble literals via the `PT_LOAD` + pclntab fallback.
+#[test]
+fn elf_ciocolata_shell_stripped_section_headers() {
+    let Some(data) = crate::common::sample("elf/garble_ciocolata_shell") else {
+        return;
+    };
+    let stripped = strip_elf64_section_headers(&data);
+    assert_decodes_bytes(
+        "elf/garble_ciocolata_shell (stripped shdr)",
+        &stripped,
+        &[
+            "91.92.47.220:222",
+            "hotel.wildhorsehotnet.net:222",
+            "error: %v\n",
+            "Ciocolata\n",
+        ],
+    );
+}
+
+/// Linux arm64 (`EM_AARCH64`) garble ELF, both intact and with stripped
+/// section headers.
+#[test]
+fn elf_arm64_http_canary_and_stripped_shdr() {
+    let Some(data) = crate::common::sample("elf/garble_arm64_http_canary") else {
+        return;
+    };
+    let want = [
+        "/etc/shadow-regression-canary",
+        "sync/atomic: store of inconsistently typed value into Value",
+        "errors: *target must be interface or implement error",
+    ];
+    assert_decodes_bytes("elf/garble_arm64_http_canary", &data, &want);
+    let stripped = strip_elf64_section_headers(&data);
+    assert_decodes_bytes("elf/garble_arm64_http_canary (stripped shdr)", &stripped, &want);
+}
+
+/// Windows arm64 (`COFF_MACHINE_ARM64`) garble PE.
+#[test]
+fn pe_arm64_http_canary() {
+    assert_decodes(
+        "pe/garble_arm64_http_canary.exe",
+        &[
+            "/etc/shadow-regression-canary",
+            "sync/atomic: store of inconsistently typed value into Value",
+            "errors: *target must be interface or implement error",
+        ],
+    );
+}

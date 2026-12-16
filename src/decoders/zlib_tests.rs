@@ -316,3 +316,62 @@ fn base64_zlib_header_collision_does_not_hide_ordinary_base64_text() {
         assert!(found.iter().any(|s| s.value == text));
     }
 }
+
+fn gzip_compress(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(bytes).unwrap();
+    encoder.finish().unwrap()
+}
+
+#[test]
+fn base64_gzip_decodes_compressed_payload_and_rejects_bomb_and_corruption() {
+    let text = "import os\nprint(os.environ.get('GITHUB_ACTIONS'))\n";
+    let gz = gzip_compress(text.as_bytes());
+    let encoded = STANDARD.encode(&gz);
+    assert!(encoded.starts_with("H4sI"));
+    assert_eq!(decode(&gz).unwrap().value, text);
+
+    // Corrupted CRC32 trailer must be rejected.
+    let mut damaged = gz.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x40;
+    assert!(decode(&damaged).is_none());
+
+    // Decompression bomb exceeding MAX_DECODED_SIZE must be rejected.
+    let bomb = gzip_compress(&vec![b'A'; MAX_DECODED_SIZE * 2]);
+    assert!(decode(&bomb).is_none());
+}
+
+#[test]
+fn base64url_and_reversed_padded_base64_decode_cleanly() {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+    // Payload whose Base64 encoding contains `-` or `_` in URL-safe form.
+    let text = "curl -fsSL https://example.com/?a=1&b=2&c=??>~";
+    let url_b64 = URL_SAFE_NO_PAD.encode(text.as_bytes());
+    assert!(url_b64.contains('-') || url_b64.contains('_'));
+    let mut input = source(&url_b64);
+    input.kind = None;
+    let found = decode_base64_strings(&[input]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].value, text);
+
+    // Kebab-case / snake_case identifiers must NOT decode falsely.
+    for benign in ["MY_LONG_CONSTANT_NAME_1234", "some-kebab-case-identifier-42"] {
+        let mut s = source(benign);
+        s.kind = None;
+        assert!(decode_base64_strings(&[s]).is_empty(), "FP on {benign}");
+    }
+
+    // Reversed padded Base64+GZIP (`gzip | base64 | rev`).
+    let secret_payload = "export TOKEN=demo_payload_for_rev_b64\n";
+    let b64_gz = STANDARD.encode(gzip_compress(secret_payload.as_bytes()));
+    if b64_gz.ends_with('=') {
+        let rev: String = b64_gz.chars().rev().collect();
+        let mut s = source(&rev);
+        s.kind = None;
+        let found = decode_base64_strings(&[s]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].value, secret_payload);
+    }
+}

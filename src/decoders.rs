@@ -485,7 +485,10 @@ pub(crate) fn decode_rot13_base64_strings(strings: &[ExtractedString]) -> Vec<Ex
 /// Rotate a single string by 13 and decode the result as base64.
 fn decode_rot13_base64_string(s: &ExtractedString) -> Option<ExtractedString> {
     let value = s.value.trim();
-    if value.len() < MIN_BASE64_LENGTH {
+    // Fast-path pre-filter: ROT13 preserves ASCII case, digits, symbols, and
+    // length identically, so `is_likely_base64(value) == is_likely_base64(&rotated)`.
+    // Checking before decoding or allocating avoids work on >99.9% of strings.
+    if !is_likely_base64(value) {
         return None;
     }
     // rot13 maps the base64 alphabet onto itself -- letters rotate, digits and
