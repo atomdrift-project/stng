@@ -10,7 +10,8 @@
 //! it as the zero register go through [`zr`].
 
 use super::{
-    Arch, Emulator, Flags, Image, MAX_DEPTH, Path, STACK_TOP, Step, Text, dominant, sign_extend,
+    Arch, Emulator, Flags, Goal, Image, MAX_DEPTH, Path, STACK_TOP, Step, Text, dominant,
+    sign_extend,
 };
 use crate::arm64::{
     adrp_page, bitmask_imm, branch_target, conditional, effects, is_b, is_bl, move_wide, relative,
@@ -77,6 +78,63 @@ impl Arch for Arm64 {
         dominant(&votes)
     }
 
+    /// The callee of garble v0.15+ `garbleStringCaster` wrappers:
+    /// - v0.15-v0.18.0: `add x1, x0, #imm` (or `mov x1, x0`); `mov x0, xzr`;
+    ///   `movz/orr x2, #len`; `bl slicebytetostring`.
+    /// - v0.18.1+ (`stringConversionAdapter(x, low, high)`):
+    ///   `add x1, x0, x3`; `mov x0, xzr`; `mov x2, x4`; `bl slicebytetostring`.
+    fn proxy_slicebytetostring(text: &[u8]) -> Option<usize> {
+        let mut votes: HashMap<usize, u32> = HashMap::new();
+        for (index, window) in text.as_chunks::<4>().0.windows(4).enumerate() {
+            let w0 = u32::from_le_bytes(window[0]);
+            let w1 = u32::from_le_bytes(window[1]);
+            let w2 = u32::from_le_bytes(window[2]);
+            let w3 = u32::from_le_bytes(window[3]);
+            if w1 != 0xaa1f_03e0 || !is_bl(w3) {
+                continue;
+            }
+            let fixed_caster = ((w0 & 0xffc0_03ff == 0x9100_0001) || w0 == 0xaa00_03e1)
+                && ((w2 & 0x7fe0_001f == 0x5280_0002) || (w2 & 0x7f80_03ff == 0x3200_03e2));
+            let shared_adapter = w0 == 0x8b03_0001 && w2 == 0xaa04_03e2;
+            if (fixed_caster || shared_adapter)
+                && let Some(target) = call_target(text, (index + 3) * 4, w3)
+            {
+                *votes.entry(target).or_default() += 1;
+            }
+        }
+        dominant(&votes)
+    }
+
+    /// Indirect Go closure call sites (`ldr xN, [x26]; ...; blr xN`).
+    fn proxy_call_sites(text: &[u8]) -> Vec<usize> {
+        const MAX_LOOKAHEAD_WORDS: usize = 32;
+        let chunks = text.as_chunks::<4>().0;
+        let mut sites = Vec::new();
+        for (index, raw) in chunks.iter().enumerate() {
+            let w = u32::from_le_bytes(*raw);
+            if w & 0xffff_ffe0 != 0xf940_0340 {
+                continue;
+            }
+            let reg = w & 31;
+            let want_blr = BLR | (reg << 5);
+            let end = (index + 1 + MAX_LOOKAHEAD_WORDS).min(chunks.len());
+            for (j, next) in chunks[index + 1..end].iter().enumerate() {
+                let nw = u32::from_le_bytes(*next);
+                if nw == want_blr {
+                    let site = (index + 1 + j) * 4;
+                    if sites.last().copied() != Some(site) {
+                        sites.push(site);
+                    }
+                    break;
+                }
+                if is_bl(nw) || nw & INDIRECT == BLR || nw & INDIRECT == RET {
+                    break;
+                }
+            }
+        }
+        sites
+    }
+
     fn function_entries(text: &[u8]) -> Vec<usize> {
         words(text)
             .enumerate()
@@ -133,13 +191,18 @@ impl Arch for Arm64 {
         };
 
         if is_bl(inst) {
-            if pc == emulator.goal {
+            let target = branch_target(pc, inst);
+            let is_goal = match emulator.goal {
+                Goal::Site(va) => pc == va,
+                Goal::Proxy { .. } => target == Some(emulator.callee) && path.depth >= 1,
+            };
+            if is_goal {
                 return emulator.result::<Self>(path).map_or(Step::Dead, Step::Done);
             }
             if !emulator.follow_calls {
                 return Step::Dead;
             }
-            if branch_target(pc, inst) == Some(emulator.callee) {
+            if target == Some(emulator.callee) {
                 Self::after_call(path);
             } else {
                 emulator.runtime_call::<Self>(path);
@@ -154,8 +217,14 @@ impl Arch for Arm64 {
                 if !emulator.follow_calls {
                     return Step::Dead;
                 }
-                // A closure the decoder built: run it.
                 let target = path.regs[((inst >> 5) & 31) as usize];
+                if let Goal::Proxy { call_site } = emulator.goal
+                    && pc == call_site
+                    && !target.is_some_and(|t| emulator.text.has(t))
+                {
+                    return Step::Dead;
+                }
+                // A closure the decoder built, or a proxy decoder/caster call.
                 match target {
                     Some(target) if emulator.text.has(target) && path.depth < MAX_DEPTH => {
                         path.regs[LR] = Some(path.ip);
@@ -167,13 +236,21 @@ impl Arch for Arm64 {
                 return Step::Next;
             }
             RET => {
-                if path.depth == 0 {
+                if path.depth == 0
+                    || (path.depth == 1 && matches!(emulator.goal, Goal::Proxy { .. }))
+                {
                     return Step::Dead;
                 }
                 path.depth -= 1;
                 return jump(path, path.regs[((inst >> 5) & 31) as usize]);
             }
-            BR => return Step::Dead,
+            BR => {
+                let target = path.regs[((inst >> 5) & 31) as usize];
+                return match target {
+                    Some(target) if emulator.text.has(target) => jump(path, Some(target)),
+                    _ => Step::Dead,
+                };
+            }
             _ => {}
         }
         if let Some((field, width)) = conditional(inst) {

@@ -1,10 +1,10 @@
 symbols_provided	corpus/elf/brickstorm_linux_amd64	12296	1c7a86e43d7f61c2	InstructionPattern=2083 PclntabSymbol=8120 RawScan=491 Structure=1073 WideString=15 XorStackPair=514
-symbols_provided	corpus/elf/garble_ciocolata_shell	3030	531523eb01daf1a6	Base64Decode=1 GarbleLiteral=658 InstructionPattern=692 PclntabSymbol=1036 RawScan=254 Structure=387 XorStackPair=2
-symbols_provided	corpus/elf/garble_clientid_http_implant	8074	7aa2a1d9260dfd2c	Base64Decode=1 GarbleLiteral=2630 InstructionPattern=846 PclntabSymbol=2813 RawScan=836 SpacedAscii=1 Structure=590 WideString=20 XorStackPair=337
-symbols_provided	corpus/elf/garble_cron_watchdog	2813	c41a0c6546b58eb2	Base64Decode=1 GarbleLiteral=632 InstructionPattern=677 PclntabSymbol=831 RawScan=246 Structure=426
-symbols_provided	corpus/elf/garble_llm_secret_sweeper	7098	5faae5bea3d9800f	Base64Decode=1 GarbleLiteral=2329 InstructionPattern=826 PclntabSymbol=2600 RawScan=797 SpacedAscii=1 Structure=523 WideString=20 XorStackPair=1
-symbols_provided	corpus/elf/garble_passwd_phisher	6797	ff24248c141c2bc1	Base64Decode=1 GarbleLiteral=2216 InstructionPattern=751 PclntabSymbol=2449 RawScan=707 SpacedAscii=1 Structure=651 WideString=20 XorStackPair=1
-symbols_provided	corpus/elf/garble_ssh_key_miner_dropper	11839	37996ee8fc314320	Base64Decode=1 GarbleLiteral=704 InstructionPattern=690 PclntabSymbol=827 RawScan=9268 Structure=342 XorStackPair=7
+symbols_provided	corpus/elf/garble_ciocolata_shell	3172	56c9aac63def574b	Base64Decode=1 GarbleLiteral=800 InstructionPattern=692 PclntabSymbol=1036 RawScan=254 Structure=387 XorStackPair=2
+symbols_provided	corpus/elf/garble_clientid_http_implant	8702	c1085caff304dc10	Base64Decode=1 GarbleLiteral=3258 InstructionPattern=846 PclntabSymbol=2813 RawScan=836 SpacedAscii=1 Structure=590 WideString=20 XorStackPair=337
+symbols_provided	corpus/elf/garble_cron_watchdog	2950	6ec5452609f9501d	Base64Decode=1 GarbleLiteral=769 InstructionPattern=677 PclntabSymbol=831 RawScan=246 Structure=426
+symbols_provided	corpus/elf/garble_llm_secret_sweeper	7561	303ff54166a9b26a	Base64Decode=1 GarbleLiteral=2792 InstructionPattern=826 PclntabSymbol=2600 RawScan=797 SpacedAscii=1 Structure=523 WideString=20 XorStackPair=1
+symbols_provided	corpus/elf/garble_passwd_phisher	7236	9ad71909b20d773e	Base64Decode=1 GarbleLiteral=2655 InstructionPattern=751 PclntabSymbol=2449 RawScan=707 SpacedAscii=1 Structure=651 WideString=20 XorStackPair=1
+symbols_provided	corpus/elf/garble_ssh_key_miner_dropper	11976	73d302db1fffa7f8	Base64Decode=1 GarbleLiteral=841 InstructionPattern=690 PclntabSymbol=827 RawScan=9268 Structure=342 XorStackPair=7
 symbols_provided	corpus/elf/kaizen_arm	408	8cb2e212d18b8405	RawScan=332 UrlDecode=11 XorDecode=65
 symbols_provided	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 symbols_provided	corpus/elf/kworker_obfuscated_1	76	d79dd737cf88ae98	RawScan=69 StackString=6 WideString=1
@@ -21,10 +21,10 @@ symbols_provided	corpus/macho/arm64_lcg_xor_universal.macho	88	ef229b0c90d4801a	
 symbols_provided	corpus/macho/brew_agent	892	7079d69795b3b2eb	CodeSignature=2 RawScan=484 StackString=9 XorDecode=395 XorStackPair=2
 symbols_provided	corpus/macho/charge0x_installer_universal.macho	87	02a45b52b013e382	RawScan=85 XorDecode=2
 symbols_provided	corpus/macho/fmix_xor_stealer_universal.macho	3157	1c16e77b29e67df5	RawScan=1996 StackString=4 Structure=3 XorDecode=1154
-symbols_provided	corpus/macho/garble_chrome_cdp_stealer_universal	25072	f63286095cea3bf7	Base64Decode=2 GarbleLiteral=7071 InstructionPattern=1684 PclntabSymbol=6257 RawScan=9002 SpacedAscii=1 Structure=932 UnicodeEscapeDecode=2 XorDecode=121
-symbols_provided	corpus/macho/garble_netstat_http_implant	18143	b569042a9ed49487	Base64Decode=1 GarbleLiteral=2491 InstructionPattern=791 PclntabSymbol=2736 RawScan=11449 SpacedAscii=1 Structure=564 XorDecode=110
-symbols_provided	corpus/macho/garble_password_prompt_stealer_arm64	234207	0e0634e123e78b55	Base64Decode=31 GarbleLiteral=8903 Heuristic=1 InstructionPattern=1214 PclntabSymbol=180916 RawScan=39409 SpacedAscii=2 Structure=3731
-symbols_provided	corpus/macho/garble_wireguard_tunnel	42965	356dd70eebcff2e2	GarbleLiteral=4411 InstructionPattern=925 PclntabSymbol=10739 RawScan=25889 Structure=803 XorDecode=198
+symbols_provided	corpus/macho/garble_chrome_cdp_stealer_universal	26540	4614885962803c66	Base64Decode=2 GarbleLiteral=8542 InstructionPattern=1684 PclntabSymbol=6257 RawScan=8997 SpacedAscii=1 Structure=932 UnicodeEscapeDecode=2 UrlDecode=2 XorDecode=121
+symbols_provided	corpus/macho/garble_netstat_http_implant	18720	37fb9d669d29217d	Base64Decode=1 GarbleLiteral=3068 InstructionPattern=791 PclntabSymbol=2736 RawScan=11449 SpacedAscii=1 Structure=564 XorDecode=110
+symbols_provided	corpus/macho/garble_password_prompt_stealer_arm64	236103	b5953aa51b4c0281	Base64Decode=31 GarbleLiteral=10801 Heuristic=1 InstructionPattern=1214 PclntabSymbol=180916 RawScan=39407 SpacedAscii=2 Structure=3731
+symbols_provided	corpus/macho/garble_wireguard_tunnel	44172	3375e15011a8c8f7	GarbleLiteral=5618 InstructionPattern=925 PclntabSymbol=10739 RawScan=25889 Structure=803 XorDecode=198
 symbols_provided	corpus/macho/go_reflection_tags_minirat.macho	13774	5ec795120708e4d1	Base64Decode=5 Heuristic=3 InstructionPattern=2167 PclntabSymbol=9584 RawScan=744 SpacedAscii=1 Structure=1270
 symbols_provided	corpus/macho/go_reflection_tags_minirat_arm64.macho	13191	e11ca9a17aee54a8	Base64Decode=4 Heuristic=4 InstructionPattern=1861 PclntabSymbol=9557 RawScan=535 SpacedAscii=1 Structure=1229
 symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7124	e4bd58dff9ada1bb	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 StackString=14 Structure=618 XorDecode=188
@@ -36,9 +36,9 @@ symbols_provided	corpus/nsis/4d49_Constraining.Opm	5	f4ba84734d8242b9	RawScan=1 
 symbols_provided	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 symbols_provided	corpus/pe/cyclic_key_embedded_pe.exe	42	6dd9ae23dea0d861	RawScan=41 XorDecode=1
 symbols_provided	corpus/pe/fsg_position_keyed_url.exe	7	86dcac02f5c10faa	RawScan=6 XorDecode=1
-symbols_provided	corpus/pe/garble_adb_device_tracker	15250	92db4280c7da043a	Base64Decode=1 GarbleLiteral=2713 InstructionPattern=858 PclntabSymbol=9037 RawScan=122 SpacedAscii=1 StackString=165 Structure=2317 WideString=24 XorStackPair=12
-symbols_provided	corpus/pe/garble_browser_wallet_stealer	15979	30fede125bf6a408	Base64Decode=1 GarbleLiteral=4633 HexDecode=1 InstructionPattern=874 PclntabSymbol=8304 RawScan=141 SpacedAscii=2 StackString=218 Structure=707 WideString=78 XorStackPair=1020
-symbols_provided	corpus/pe/garble_folder_stealer	11800	a0e78ab3640b7523	Base64Decode=2 GarbleLiteral=2769 HexDecode=1 InstructionPattern=854 PclntabSymbol=6903 RawScan=121 SpacedAscii=1 StackString=176 Structure=472 WideString=25 XorStackPair=476
+symbols_provided	corpus/pe/garble_adb_device_tracker	15532	b25c0b9196875350	Base64Decode=1 GarbleLiteral=2995 InstructionPattern=858 PclntabSymbol=9037 RawScan=122 SpacedAscii=1 StackString=165 Structure=2317 WideString=24 XorStackPair=12
+symbols_provided	corpus/pe/garble_browser_wallet_stealer	16923	8b755105b94b7c12	Base64Decode=1 GarbleLiteral=5577 HexDecode=1 InstructionPattern=874 PclntabSymbol=8304 RawScan=141 SpacedAscii=2 StackString=218 Structure=707 WideString=78 XorStackPair=1020
+symbols_provided	corpus/pe/garble_folder_stealer	12514	ab9657fd83b140cb	Base64Decode=2 GarbleLiteral=3483 HexDecode=1 InstructionPattern=854 PclntabSymbol=6903 RawScan=121 SpacedAscii=1 StackString=176 Structure=472 WideString=25 XorStackPair=476
 symbols_provided	corpus/pe/garble_signed_loader_1	7766	5944d43fbf7b0797	Base64Decode=2 GarbleLiteral=2243 HexDecode=4 RawScan=4023 StackString=62 UnicodeEscapeDecode=1 WideString=34 XorDecode=784 XorStackPair=613
 symbols_provided	corpus/pe/garble_signed_loader_2	8095	31374327fc4c873f	Base64Decode=37 GarbleLiteral=2251 HexDecode=2 RawScan=3911 StackString=64 WideString=27 XorDecode=656 XorStackPair=1147
 symbols_provided	corpus/pe/garble_signed_loader_3	8148	9c136d35357df60f	Base64Decode=42 GarbleLiteral=2445 HexDecode=5 RawScan=4275 StackString=63 WideString=35 XorDecode=677 XorStackPair=606
@@ -100,6 +100,13 @@ symbols_provided	testdata/garble/garble_seed_8	11417	62cc13af4f3cbeb9	Base64Deco
 symbols_provided	testdata/garble/garble_seed_9	11272	4bef2f47c7318b38	Base64Decode=1 InstructionPattern=902 PclntabSymbol=9389 RawScan=561 Structure=419
 symbols_provided	testdata/garble/garble_simple_only	10253	f38d008c6fe8ea95	Base64Decode=2 InstructionPattern=970 PclntabSymbol=8596 RawScan=174 Structure=509 XorStackPair=2
 symbols_provided	testdata/garble/garble_simple_test	11398	09d040d234fead33	Base64Decode=2 InstructionPattern=902 PclntabSymbol=9489 RawScan=586 Structure=419
+symbols_provided	testdata/go_garble/head_linux_amd64	11330	5bc2fcc4dd6e306f	GarbleLiteral=178 InstructionPattern=920 PclntabSymbol=7881 RawScan=1883 Structure=468
+symbols_provided	testdata/go_garble/head_linux_arm64	11158	6d8f936a5cddb5b0	GarbleLiteral=177 InstructionPattern=875 PclntabSymbol=7810 RawScan=1819 Structure=477
+symbols_provided	testdata/go_garble/v14_linux_arm64	42161	ff1b6d4179b56483	Base64Decode=5 GarbleLiteral=2460 InstructionPattern=908 PclntabSymbol=36458 RawScan=217 SpacedAscii=1 Structure=2092 WideString=20
+symbols_provided	testdata/go_garble/v14_windows_arm64.exe	46888	86eb7d84afbeb58e	Base64Decode=5 GarbleLiteral=2766 Heuristic=1 InstructionPattern=916 PclntabSymbol=41037 RawScan=116 SpacedAscii=1 Structure=2022 WideString=24
+symbols_provided	testdata/go_garble/v18_linux_amd64	13473	368f7fb281753bfd	GarbleLiteral=461 InstructionPattern=931 PclntabSymbol=9880 RawScan=1765 Structure=436
+symbols_provided	testdata/go_garble/v18_linux_arm64	13665	3da8f5d6f1cb4384	GarbleLiteral=462 InstructionPattern=883 PclntabSymbol=9843 RawScan=2031 Structure=446
+symbols_provided	testdata/go_garble/v18_windows_amd64.exe	16794	a3b52762fdfb827d	Base64Decode=1 GarbleLiteral=811 Heuristic=1 InstructionPattern=993 PclntabSymbol=14448 RawScan=69 StackString=17 Structure=450 WideString=4
 symbols_provided	testdata/go_pclntab/darwin_amd64	6421	166abdf48feb47ed	Heuristic=1 InstructionPattern=885 PclntabSymbol=3191 RawScan=1790 Structure=554
 symbols_provided	testdata/go_pclntab/darwin_arm64	6297	4ffa03f7dec25f15	Heuristic=1 InstructionPattern=823 PclntabSymbol=3163 RawScan=1745 Structure=565
 symbols_provided	testdata/go_pclntab/linux_amd64	6101	57012edd9115e86e	InstructionPattern=888 PclntabSymbol=3018 RawScan=1597 Structure=598
@@ -119,12 +126,12 @@ symbols_provided	testdata/rust_elf/linux_amd64	341	c474f711e76d4f3e	InstructionP
 symbols_provided	testdata/script/jso-inert-permutation.js	6	9fb7ffb934ffee4b	RawScan=4 ScriptDecode=1 UnicodeEscapeDecode=1
 symbols_provided	testdata/script/vbscript-encode.asp	3	1ddec79a3ff8ac57	RawScan=2 ScriptDecode=1
 default	corpus/elf/brickstorm_linux_amd64	18162	443f08c58d2c49f4	InstructionPattern=2497 PclntabSymbol=8123 RawScan=5765 SpacedAscii=3 Structure=1073 WideString=73 XorStackPair=628
-default	corpus/elf/garble_ciocolata_shell	6888	2027b90554a616fc	Base64Decode=1 GarbleLiteral=678 InstructionPattern=749 PclntabSymbol=1036 RawScan=3984 SpacedAscii=1 Structure=387 WideString=7 XorStackPair=45
-default	corpus/elf/garble_clientid_http_implant	22945	ac92f12a778d15a1	Base64Decode=1 GarbleLiteral=2752 InstructionPattern=992 PclntabSymbol=2814 RawScan=15230 SpacedAscii=5 Structure=593 WideString=88 XorStackPair=470
-default	corpus/elf/garble_cron_watchdog	6434	4b371aaec93a5f1b	Base64Decode=1 GarbleLiteral=652 InstructionPattern=723 PclntabSymbol=831 RawScan=3765 SpacedAscii=1 Structure=426 WideString=7 XorStackPair=28
-default	corpus/elf/garble_llm_secret_sweeper	16901	977e32a8321a1c4f	Base64Decode=1 GarbleLiteral=2463 InstructionPattern=966 PclntabSymbol=2600 RawScan=10213 SpacedAscii=5 Structure=523 WideString=90 XorStackPair=40
-default	corpus/elf/garble_passwd_phisher	15803	0d277e45ee2fa6c6	Base64Decode=1 GarbleLiteral=2267 InstructionPattern=861 PclntabSymbol=2449 RawScan=9444 SpacedAscii=5 Structure=651 WideString=85 XorStackPair=40
-default	corpus/elf/garble_ssh_key_miner_dropper	135059	92d917255b4883fd	Base64Decode=1 GarbleLiteral=724 InstructionPattern=759 PclntabSymbol=827 RawScan=132331 SpacedAscii=1 Structure=342 WideString=7 XorStackPair=67
+default	corpus/elf/garble_ciocolata_shell	7032	ea1deb75ffb30aa2	Base64Decode=1 GarbleLiteral=822 InstructionPattern=749 PclntabSymbol=1036 RawScan=3984 SpacedAscii=1 Structure=387 WideString=7 XorStackPair=45
+default	corpus/elf/garble_clientid_http_implant	23598	6ff495db97b6a844	Base64Decode=1 GarbleLiteral=3405 InstructionPattern=992 PclntabSymbol=2814 RawScan=15230 SpacedAscii=5 Structure=593 WideString=88 XorStackPair=470
+default	corpus/elf/garble_cron_watchdog	6576	5ed2cfa9fa0324ee	Base64Decode=1 GarbleLiteral=794 InstructionPattern=723 PclntabSymbol=831 RawScan=3765 SpacedAscii=1 Structure=426 WideString=7 XorStackPair=28
+default	corpus/elf/garble_llm_secret_sweeper	17382	4fb4d899e02c7929	Base64Decode=1 GarbleLiteral=2944 InstructionPattern=966 PclntabSymbol=2600 RawScan=10213 SpacedAscii=5 Structure=523 WideString=90 XorStackPair=40
+default	corpus/elf/garble_passwd_phisher	16248	7fea1693fac28f91	Base64Decode=1 GarbleLiteral=2712 InstructionPattern=861 PclntabSymbol=2449 RawScan=9444 SpacedAscii=5 Structure=651 WideString=85 XorStackPair=40
+default	corpus/elf/garble_ssh_key_miner_dropper	135200	d40f14bfba5ccd12	Base64Decode=1 GarbleLiteral=865 InstructionPattern=759 PclntabSymbol=827 RawScan=132331 SpacedAscii=1 Structure=342 WideString=7 XorStackPair=67
 default	corpus/elf/kaizen_arm	403	d828662fab958ba5	RawScan=391 SpacedAscii=1 UrlDecode=11
 default	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 default	corpus/elf/kworker_obfuscated_1	91	496303b7be99d04c	RawScan=81 StackString=7 Structure=2 WideString=1
@@ -141,10 +148,10 @@ default	corpus/macho/arm64_lcg_xor_universal.macho	548	d3e0db980dbf69e0	RawScan=
 default	corpus/macho/brew_agent	1983	09be13d1a60dfb07	CodeSignature=2 RawScan=1886 StackString=45 XorDecode=35 XorStackPair=15
 default	corpus/macho/charge0x_installer_universal.macho	542	0261ca9dd952e022	RawScan=540 XorDecode=2
 default	corpus/macho/fmix_xor_stealer_universal.macho	4499	9894ba092fa8f975	RawScan=3338 StackString=4 Structure=3 XorDecode=1154
-default	corpus/macho/garble_chrome_cdp_stealer_universal	44407	f95202f8dfc444d3	Base64Decode=2 GarbleLiteral=7275 InstructionPattern=2013 PclntabSymbol=6259 RawScan=27803 SpacedAscii=7 Structure=925 UnicodeEscapeDecode=2 XorDecode=121
-default	corpus/macho/garble_netstat_http_implant	34705	afe49828bea5192c	Base64Decode=1 GarbleLiteral=2581 InstructionPattern=924 PclntabSymbol=2781 RawScan=27739 SpacedAscii=5 Structure=564 XorDecode=110
-default	corpus/macho/garble_password_prompt_stealer_arm64	252223	c8cf497297f6aaf6	Base64Decode=31 GarbleLiteral=9364 Heuristic=1 InstructionPattern=1662 PclntabSymbol=184148 RawScan=53300 SpacedAscii=6 Structure=3711
-default	corpus/macho/garble_wireguard_tunnel	60965	4b28f49e42e5e32a	GarbleLiteral=4508 InstructionPattern=1118 PclntabSymbol=10740 RawScan=43595 SpacedAscii=3 Structure=803 XorDecode=198
+default	corpus/macho/garble_chrome_cdp_stealer_universal	45937	c97576fe2cd698b2	Base64Decode=2 GarbleLiteral=8808 InstructionPattern=2013 PclntabSymbol=6259 RawScan=27798 SpacedAscii=7 Structure=925 UnicodeEscapeDecode=2 UrlDecode=2 XorDecode=121
+default	corpus/macho/garble_netstat_http_implant	35304	a923e466af8a1a57	Base64Decode=1 GarbleLiteral=3180 InstructionPattern=924 PclntabSymbol=2781 RawScan=27739 SpacedAscii=5 Structure=564 XorDecode=110
+default	corpus/macho/garble_password_prompt_stealer_arm64	254215	5659124a0d5e49ee	Base64Decode=31 GarbleLiteral=11358 Heuristic=1 InstructionPattern=1662 PclntabSymbol=184148 RawScan=53298 SpacedAscii=6 Structure=3711
+default	corpus/macho/garble_wireguard_tunnel	62194	59ada686ae755449	GarbleLiteral=5737 InstructionPattern=1118 PclntabSymbol=10740 RawScan=43595 SpacedAscii=3 Structure=803 XorDecode=198
 default	corpus/macho/go_reflection_tags_minirat.macho	21134	2c7d64de85c7f8f8	Base64Decode=5 Heuristic=3 InstructionPattern=2560 PclntabSymbol=9588 RawScan=7703 SpacedAscii=5 Structure=1270
 default	corpus/macho/go_reflection_tags_minirat_arm64.macho	17759	6c2b3fc89afe80c1	Base64Decode=4 Heuristic=4 InstructionPattern=2235 PclntabSymbol=9560 RawScan=4724 SpacedAscii=5 Structure=1227
 default	corpus/macho/libffmpeg_3cx_x64_xor	14672	75369278ba4d54f2	Base64ObfuscatedDecode=1 CodeSignature=31 Heuristic=937 InstructionPattern=47 RawScan=12978 SpacedAscii=15 StackString=40 Structure=618 XorDecode=5
@@ -156,9 +163,9 @@ default	corpus/nsis/4d49_Constraining.Opm	5	f4ba84734d8242b9	RawScan=1 StackStri
 default	corpus/nsis/57527_Hokerer118.hex	6	b5e6334818d95117	RawScan=1 XorDecode=5
 default	corpus/pe/cyclic_key_embedded_pe.exe	99	283b32865ef299ff	RawScan=98 StackString=1
 default	corpus/pe/fsg_position_keyed_url.exe	79	fcd6604600ec1fd0	RawScan=79
-default	corpus/pe/garble_adb_device_tracker	17595	b5eacf1ef4cb0bc5	Base64Decode=1 GarbleLiteral=2779 InstructionPattern=1014 PclntabSymbol=9821 RawScan=754 SpacedAscii=5 StackString=707 Structure=2317 WideString=97 XorStackPair=100
-default	corpus/pe/garble_browser_wallet_stealer	19001	eb78c16c5252a3ac	Base64Decode=1 GarbleLiteral=4722 HexDecode=1 InstructionPattern=1048 PclntabSymbol=8997 RawScan=936 SpacedAscii=6 StackString=821 Structure=707 WideString=487 XorStackPair=1275
-default	corpus/pe/garble_folder_stealer	14209	ca758a77e6e3609a	Base64Decode=2 GarbleLiteral=2846 HexDecode=1 InstructionPattern=1024 PclntabSymbol=7699 RawScan=797 SpacedAscii=5 StackString=637 Structure=472 WideString=100 XorStackPair=626
+default	corpus/pe/garble_adb_device_tracker	17896	5513b0c34c714c6a	Base64Decode=1 GarbleLiteral=3080 InstructionPattern=1014 PclntabSymbol=9821 RawScan=754 SpacedAscii=5 StackString=707 Structure=2317 WideString=97 XorStackPair=100
+default	corpus/pe/garble_browser_wallet_stealer	19959	4268d0713eac5a72	Base64Decode=1 GarbleLiteral=5680 HexDecode=1 InstructionPattern=1048 PclntabSymbol=8997 RawScan=936 SpacedAscii=6 StackString=821 Structure=707 WideString=487 XorStackPair=1275
+default	corpus/pe/garble_folder_stealer	14945	7fc2446d36161eec	Base64Decode=2 GarbleLiteral=3582 HexDecode=1 InstructionPattern=1024 PclntabSymbol=7699 RawScan=797 SpacedAscii=5 StackString=637 Structure=472 WideString=100 XorStackPair=626
 default	corpus/pe/garble_signed_loader_1	13353	d3ab706549eec5f7	Base64Decode=2 GarbleLiteral=2469 HexDecode=4 RawScan=9887 SpacedAscii=1 StackString=110 WideString=81 XorStackPair=799
 default	corpus/pe/garble_signed_loader_2	13918	7406d42e934f426b	Base64Decode=37 GarbleLiteral=2477 HexDecode=2 RawScan=9673 SpacedAscii=1 StackString=103 WideString=77 XorStackPair=1548
 default	corpus/pe/garble_signed_loader_3	14511	b19bd02d95802e5d	Base64Decode=42 GarbleLiteral=2684 HexDecode=5 RawScan=10799 SpacedAscii=1 StackString=130 WideString=81 XorStackPair=769
@@ -220,6 +227,13 @@ default	testdata/garble/garble_seed_8	15386	5663c483a352c58b	Base64Decode=1 Inst
 default	testdata/garble/garble_seed_9	15209	c96f1bd0855be8cb	Base64Decode=1 InstructionPattern=1180 PclntabSymbol=9447 RawScan=4161 SpacedAscii=1 Structure=419
 default	testdata/garble/garble_simple_only	17148	7f6c82501a5f4ac7	Base64Decode=2 InstructionPattern=1251 PclntabSymbol=8664 RawScan=6679 SpacedAscii=1 Structure=509 WideString=7 XorStackPair=35
 default	testdata/garble/garble_simple_test	15482	325cbd69933a8b44	Base64Decode=2 InstructionPattern=1180 PclntabSymbol=9560 RawScan=4320 SpacedAscii=1 Structure=419
+default	testdata/go_garble/head_linux_amd64	14513	61bfed56f0754800	GarbleLiteral=178 InstructionPattern=1206 PclntabSymbol=7882 RawScan=4766 SpacedAscii=1 Structure=468 WideString=11 XorStackPair=1
+default	testdata/go_garble/head_linux_arm64	13150	369d3029c57e551e	GarbleLiteral=177 InstructionPattern=1158 PclntabSymbol=7811 RawScan=3515 SpacedAscii=1 Structure=477 WideString=11
+default	testdata/go_garble/v14_linux_arm64	45529	d9959116e2e34c5a	Base64Decode=5 GarbleLiteral=2517 InstructionPattern=1210 PclntabSymbol=36954 RawScan=2666 SpacedAscii=5 Structure=2086 WideString=86
+default	testdata/go_garble/v14_windows_arm64.exe	49065	75a02df60060fb29	Base64Decode=5 GarbleLiteral=2825 Heuristic=1 InstructionPattern=1213 PclntabSymbol=42192 RawScan=721 SpacedAscii=5 Structure=2016 WideString=87
+default	testdata/go_garble/v18_linux_amd64	24425	ece69a16abeb9f01	GarbleLiteral=473 InstructionPattern=1214 PclntabSymbol=9886 RawScan=12407 SpacedAscii=1 Structure=436 WideString=8
+default	testdata/go_garble/v18_linux_arm64	17195	94c5242ae6654189	GarbleLiteral=474 InstructionPattern=1168 PclntabSymbol=9849 RawScan=5247 SpacedAscii=1 Structure=446 WideString=10
+default	testdata/go_garble/v18_windows_amd64.exe	17737	db32acb6fc3f0489	Base64Decode=1 GarbleLiteral=826 Heuristic=1 InstructionPattern=1266 PclntabSymbol=14712 RawScan=418 SpacedAscii=1 StackString=40 Structure=450 WideString=22
 default	testdata/go_pclntab/darwin_amd64	8767	a48d5229b8b7b562	Heuristic=1 InstructionPattern=1167 PclntabSymbol=3193 RawScan=3851 SpacedAscii=1 Structure=554
 default	testdata/go_pclntab/darwin_arm64	7920	f0290159985d9013	Heuristic=1 InstructionPattern=1099 PclntabSymbol=3164 RawScan=3090 SpacedAscii=1 Structure=565
 default	testdata/go_pclntab/linux_amd64	8342	3c4801c67a3b9813	InstructionPattern=1169 PclntabSymbol=3020 RawScan=3550 SpacedAscii=1 Structure=598 WideString=4

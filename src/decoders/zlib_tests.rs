@@ -357,7 +357,10 @@ fn base64url_and_reversed_padded_base64_decode_cleanly() {
     assert_eq!(found[0].value, text);
 
     // Kebab-case / snake_case identifiers must NOT decode falsely.
-    for benign in ["MY_LONG_CONSTANT_NAME_1234", "some-kebab-case-identifier-42"] {
+    for benign in [
+        "MY_LONG_CONSTANT_NAME_1234",
+        "some-kebab-case-identifier-42",
+    ] {
         let mut s = source(benign);
         s.kind = None;
         assert!(decode_base64_strings(&[s]).is_empty(), "FP on {benign}");

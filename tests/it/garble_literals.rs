@@ -341,32 +341,90 @@ fn elf_ciocolata_shell_stripped_section_headers() {
     );
 }
 
-/// Linux arm64 (`EM_AARCH64`) garble ELF, both intact and with stripped
+/// Linux arm64 (`EM_AARCH64`) garble v0.14 ELF, both intact and with stripped
 /// section headers.
 #[test]
 fn elf_arm64_http_canary_and_stripped_shdr() {
-    let Some(data) = crate::common::sample("elf/garble_arm64_http_canary") else {
-        return;
-    };
+    let data = crate::common::bytes("testdata/go_garble/v14_linux_arm64");
     let want = [
         "/etc/shadow-regression-canary",
         "sync/atomic: store of inconsistently typed value into Value",
         "errors: *target must be interface or implement error",
     ];
-    assert_decodes_bytes("elf/garble_arm64_http_canary", &data, &want);
+    assert_decodes_bytes("testdata/go_garble/v14_linux_arm64", &data, &want);
     let stripped = strip_elf64_section_headers(&data);
-    assert_decodes_bytes("elf/garble_arm64_http_canary (stripped shdr)", &stripped, &want);
+    assert_decodes_bytes(
+        "testdata/go_garble/v14_linux_arm64 (stripped shdr)",
+        &stripped,
+        &want,
+    );
 }
 
-/// Windows arm64 (`COFF_MACHINE_ARM64`) garble PE.
+/// Windows arm64 (`COFF_MACHINE_ARM64`) garble v0.14 PE.
 #[test]
 fn pe_arm64_http_canary() {
-    assert_decodes(
-        "pe/garble_arm64_http_canary.exe",
+    let data = crate::common::bytes("testdata/go_garble/v14_windows_arm64.exe");
+    assert_decodes_bytes(
+        "testdata/go_garble/v14_windows_arm64.exe",
+        &data,
         &[
             "/etc/shadow-regression-canary",
             "sync/atomic: store of inconsistently typed value into Value",
             "errors: *target must be interface or implement error",
         ],
     );
+}
+
+const V18_CANARIES: &[&str] = &[
+    "https://c2.garble-regression-test.invalid/beacon/v1",
+    "/etc/shadow-regression-canary",
+    "SOFTWARE\\GarbleTest\\PersistenceCanary",
+    "a-longer-garbled-literal-for-regression-coverage-0123456789abcdef",
+];
+
+/// Go 1.27 + garble v0.18.0 (`linux/amd64`): proxy struct + per-literal casters.
+#[test]
+fn elf_v18_proxy_amd64() {
+    let data = crate::common::bytes("testdata/go_garble/v18_linux_amd64");
+    assert_decodes_bytes("testdata/go_garble/v18_linux_amd64", &data, V18_CANARIES);
+}
+
+/// Go 1.27 + garble v0.18.0 (`linux/arm64`), both intact and with stripped
+/// section headers (`textStart == 0` Go 1.26+ pclntab in `PT_LOAD`).
+#[test]
+fn elf_v18_proxy_arm64_and_stripped_shdr() {
+    let data = crate::common::bytes("testdata/go_garble/v18_linux_arm64");
+    assert_decodes_bytes("testdata/go_garble/v18_linux_arm64", &data, V18_CANARIES);
+    let stripped = strip_elf64_section_headers(&data);
+    assert_decodes_bytes(
+        "testdata/go_garble/v18_linux_arm64 (stripped shdr)",
+        &stripped,
+        V18_CANARIES,
+    );
+}
+
+/// Go 1.27 + garble v0.18.0 (`windows/amd64` PE).
+#[test]
+fn pe_v18_proxy_amd64() {
+    let data = crate::common::bytes("testdata/go_garble/v18_windows_amd64.exe");
+    assert_decodes_bytes(
+        "testdata/go_garble/v18_windows_amd64.exe",
+        &data,
+        V18_CANARIES,
+    );
+}
+
+/// Go 1.27 + garble HEAD (`v0.18.1-dev`, `linux/amd64`): function-owned proxy
+/// structs, shared decoders, and shared `stringConversionAdapter(x, low, high)`.
+#[test]
+fn elf_head_shared_adapter_amd64() {
+    let data = crate::common::bytes("testdata/go_garble/head_linux_amd64");
+    assert_decodes_bytes("testdata/go_garble/head_linux_amd64", &data, V18_CANARIES);
+}
+
+/// Go 1.27 + garble HEAD (`v0.18.1-dev`, `linux/arm64`).
+#[test]
+fn elf_head_shared_adapter_arm64() {
+    let data = crate::common::bytes("testdata/go_garble/head_linux_arm64");
+    assert_decodes_bytes("testdata/go_garble/head_linux_arm64", &data, V18_CANARIES);
 }

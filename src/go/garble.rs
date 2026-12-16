@@ -123,8 +123,17 @@ pub(crate) trait Arch {
     fn start(ip: u64) -> Path;
 
     /// The offset of `slicebytetostring`: the callee that dominates calls
-    /// passing a stack buffer and a constant length.
+    /// passing a stack buffer and a constant length (garble v0.12-v0.14).
     fn slicebytetostring(text: &[u8]) -> Option<usize>;
+
+    /// The offset of `slicebytetostring` when called from garble v0.15+
+    /// `garbleStringCaster` wrappers (`string(x[lo:hi])`).
+    fn proxy_slicebytetostring(text: &[u8]) -> Option<usize>;
+
+    /// Offsets of indirect closure calls (`mov reg, [rdx]; ...; call *reg`
+    /// on amd64, `ldr xN, [x26]; ...; blr xN` on arm64) that may invoke
+    /// garble v0.15+ proxy literal decoders, in address order.
+    fn proxy_call_sites(text: &[u8]) -> Vec<usize>;
 
     /// The entry of every function that checks its stack, in address order.
     /// A function that calls another opens with the check.
@@ -162,22 +171,40 @@ pub(crate) fn has_pclntab(section: &[u8], text: &Text<'_>, quantum: u8) -> bool 
         matches!(
             (word(1), word(2), word(3)),
             (Some(functions), Some(files), Some(text_start))
-                if (1..1 << 24).contains(&functions) && files < 1 << 20 && text.has(text_start)
+                if (1..1 << 24).contains(&functions)
+                    && files < 1 << 20
+                    && (text.has(text_start)
+                        || (text_start == 0
+                            && word(4) == Some(0x48)
+                            && 0x48 < section.len()))
         )
     })
 }
 
 /// Strings decoded from garble literal decoders in the code of a Go binary,
-/// located at the call that converts each to a string. Empty unless the
-/// binary was built with garble's `-literals`.
+/// located at the call that converts each to a string (v0.12-v0.14) or at the
+/// indirect proxy call site (v0.15+). Empty unless the binary was built with
+/// garble's `-literals`.
 pub(crate) fn literals<A: Arch>(
     image: &Image<'_>,
     text: Text<'_>,
     min_length: usize,
 ) -> Vec<ExtractedString> {
-    let Some(target) = A::slicebytetostring(text.bytes) else {
-        return Vec::new();
-    };
+    if let Some(target) = A::slicebytetostring(text.bytes) {
+        return direct_literals::<A>(image, text, target, min_length);
+    }
+    if let Some(target) = A::proxy_slicebytetostring(text.bytes) {
+        return proxy_literals::<A>(image, text, target, min_length);
+    }
+    Vec::new()
+}
+
+fn direct_literals<A: Arch>(
+    image: &Image<'_>,
+    text: Text<'_>,
+    target: usize,
+    min_length: usize,
+) -> Vec<ExtractedString> {
     let started = std::time::Instant::now();
     let entries = A::function_entries(text.bytes);
     let mut out = Vec::new();
@@ -207,6 +234,62 @@ pub(crate) fn literals<A: Arch>(
         }
     }
     tracing::debug!(sites, strings = out.len(), elapsed = ?started.elapsed(), "garble literal decoders emulated");
+    out
+}
+
+/// Recover strings from garble v0.15+ proxy-struct decoders: each literal is
+/// decoded via an indirect call loaded from a statically initialized global
+/// struct, passing keys and a `garbleStringCaster` funcval that calls
+/// `runtime.slicebytetostring`.
+fn proxy_literals<A: Arch>(
+    image: &Image<'_>,
+    text: Text<'_>,
+    target: usize,
+    min_length: usize,
+) -> Vec<ExtractedString> {
+    let started = std::time::Instant::now();
+    let entries = A::function_entries(text.bytes);
+    let sites = A::proxy_call_sites(text.bytes);
+    let mut out = Vec::new();
+    let mut previous = None;
+    let callee = text.va + target as u64;
+    for &site in &sites {
+        let Some(&entry) = entries[..entries.partition_point(|&e| e <= site)].last() else {
+            continue;
+        };
+        let from = previous
+            .filter(|&(_, earlier)| earlier == entry)
+            .map_or(entry, |(at, _)| at);
+        previous = Some((site, entry));
+        let Some(start) = A::after_previous_call(text, from, site) else {
+            continue;
+        };
+        let value = Emulator {
+            image,
+            text,
+            goal: Goal::Proxy {
+                call_site: text.va + site as u64,
+            },
+            callee,
+            follow_calls: true,
+        }
+        .run::<A>(text.va + start as u64);
+        if let Some(value) = value
+            && value.len() >= min_length
+        {
+            let offset = text.offset + site as u64;
+            out.push(
+                ExtractedString::new(value, offset, StringMethod::GarbleLiteral)
+                    .with_data_len(A::CALL_LEN),
+            );
+        }
+    }
+    tracing::debug!(
+        sites = sites.len(),
+        strings = out.len(),
+        elapsed = ?started.elapsed(),
+        "garble v0.15+ proxy literal decoders emulated"
+    );
     out
 }
 
@@ -240,7 +323,7 @@ fn decode_site<A: Arch>(
         Emulator {
             image,
             text,
-            goal,
+            goal: Goal::Site(goal),
             callee,
             follow_calls,
         }
@@ -355,11 +438,20 @@ pub(crate) enum Step {
     Dead,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Goal {
+    /// Direct mode (garble v0.12-v0.14): stop at this specific call VA.
+    Site(u64),
+    /// Proxy mode (garble v0.15+): follow the indirect call at `call_site` and
+    /// stop at any direct call to `callee` (`slicebytetostring`) at depth >= 1.
+    Proxy { call_site: u64 },
+}
+
 pub(crate) struct Emulator<'a, 'd> {
     image: &'a Image<'d>,
     text: Text<'d>,
-    /// Address of the call whose arguments are the answer.
-    goal: u64,
+    /// Termination criterion for this emulation attempt.
+    goal: Goal,
     /// Address of `slicebytetostring`.
     callee: u64,
     /// Whether other calls are modelled, or end the path.
@@ -390,16 +482,25 @@ impl Emulator<'_, '_> {
     /// Explore paths from `start` until one reaches the goal call with a
     /// fully known string.
     fn run<A: Arch>(&self, start: u64) -> Option<String> {
+        const PROXY_SETUP_BUDGET: u32 = 160;
+        let is_proxy = matches!(self.goal, Goal::Proxy { .. });
         let mut pending = vec![A::start(start)];
         let mut forks = 0;
         let mut steps = STEP_BUDGET;
         while let Some(mut path) = pending.pop() {
+            let mut setup_steps = 0u32;
             loop {
                 steps = steps.checked_sub(1)?;
+                if is_proxy && path.depth == 0 {
+                    setup_steps += 1;
+                    if setup_steps > PROXY_SETUP_BUDGET {
+                        break;
+                    }
+                }
                 match A::step(self, &mut path) {
                     Step::Next => {}
                     Step::Fork(other) => {
-                        if forks < MAX_FORKS {
+                        if !is_proxy && forks < MAX_FORKS {
                             forks += 1;
                             let mut branch = path.clone();
                             branch.ip = other;
@@ -451,8 +552,14 @@ impl Emulator<'_, '_> {
             }
             _ => None,
         };
-        // newobject(type): zeroed memory. Any other call: unknown results.
-        let object = first.is_some_and(|va| self.image.contains(va) && !self.text.has(va));
+        // newobject(type) / makeslice(type, len, cap): first arg is a type pointer.
+        // mallocgc(size, type, needzero): first arg is size <= HEAP_CHUNK,
+        // second is a type pointer (or nil), third is a boolean (0 or 1).
+        let is_data_ptr = |va: u64| self.image.contains(va) && !self.text.has(va);
+        let mallocgc = first.is_some_and(|n| (1..=HEAP_CHUNK).contains(&n))
+            && second.is_some_and(|va| va == 0 || is_data_ptr(va))
+            && matches!(third, Some(0 | 1));
+        let object = first.is_some_and(is_data_ptr) || mallocgc;
         A::after_call(path);
         if let Some((fresh, new_len)) = grown {
             path.regs[A::ARGS[0]] = Some(fresh);
@@ -488,6 +595,70 @@ mod tests {
         assert!(!has_pclntab(&amd64_hdr, &text, 4));
         assert!(has_pclntab(&arm64_hdr, &text, 4));
         assert!(!has_pclntab(&arm64_hdr, &text, 1));
+
+        // Go 1.26+ leaves pclntab textStart == 0 while funcnameOff == 0x48.
+        let mut go126_hdr = vec![0x21, 0xA2, 0xBB, 0x94, 0, 0, 4, 8];
+        go126_hdr.extend_from_slice(&500u64.to_le_bytes()); // nfunc
+        go126_hdr.extend_from_slice(&42u64.to_le_bytes()); // nfiles
+        go126_hdr.extend_from_slice(&0u64.to_le_bytes()); // textStart = 0
+        go126_hdr.extend_from_slice(&0x48u64.to_le_bytes()); // funcnameOff = 0x48
+        go126_hdr.resize(0x80, 0);
+        assert!(has_pclntab(&go126_hdr, &text, 4));
+        assert!(!has_pclntab(&go126_hdr, &text, 1));
+    }
+
+    #[test]
+    fn proxy_voters_recognize_v18_casters_and_head_adapters() {
+        let target = 0x2000usize;
+        // 1. amd64: both fixed caster (`lea rbx, [rax+1]; xor eax, eax; mov ecx, 29; call`)
+        //    and shared adapter (`lea rbx, [rax+rdx]; xor eax, eax; mov rcx, rsi; call`).
+        let mut amd64_text = vec![0x90u8; 0x3000];
+        let emit_call = |buf: &mut [u8], pos: usize| {
+            let rel = (target as isize - (pos + 5) as isize) as i32;
+            buf[pos] = 0xE8;
+            buf[pos + 1..pos + 5].copy_from_slice(&rel.to_le_bytes());
+        };
+        let mut pos = 0x100;
+        for _ in 0..20 {
+            amd64_text[pos..pos + 4].copy_from_slice(&[0x48, 0x8D, 0x58, 0x01]);
+            amd64_text[pos + 4..pos + 11].copy_from_slice(&[0x31, 0xC0, 0xB9, 29, 0, 0, 0]);
+            emit_call(&mut amd64_text, pos + 11);
+            pos += 24;
+
+            amd64_text[pos..pos + 9]
+                .copy_from_slice(&[0x48, 0x8D, 0x1C, 0x10, 0x31, 0xC0, 0x48, 0x89, 0xF1]);
+            emit_call(&mut amd64_text, pos + 9);
+            pos += 24;
+        }
+        assert_eq!(Amd64::proxy_slicebytetostring(&amd64_text), Some(target));
+
+        // 2. arm64: both fixed caster and shared adapter.
+        let mut arm64_text = vec![0u8; 0x3000];
+        let emit_word = |buf: &mut [u8], at: usize, w: u32| {
+            buf[at..at + 4].copy_from_slice(&w.to_le_bytes());
+        };
+        let emit_bl = |buf: &mut [u8], at: usize| {
+            let rel = ((target as isize - at as isize) / 4) as i32;
+            let w = 0x9400_0000 | (rel.cast_unsigned() & 0x03ff_ffff);
+            emit_word(buf, at, w);
+        };
+        let mut pos = 0x100;
+        for _ in 0..20 {
+            // add x1, x0, #1; mov x0, xzr; mov x2, #29; bl target
+            emit_word(&mut arm64_text, pos, 0x9100_0401);
+            emit_word(&mut arm64_text, pos + 4, 0xaa1f_03e0);
+            emit_word(&mut arm64_text, pos + 8, 0xd280_03a2);
+            emit_bl(&mut arm64_text, pos + 12);
+            pos += 24;
+
+            // add x1, x0, x3; mov x0, xzr; mov x2, x4; bl target
+            emit_word(&mut arm64_text, pos, 0x8b03_0001);
+            emit_word(&mut arm64_text, pos + 4, 0xaa1f_03e0);
+            emit_word(&mut arm64_text, pos + 8, 0xaa04_03e2);
+            emit_bl(&mut arm64_text, pos + 12);
+            pos += 24;
+        }
+        assert_eq!(Arm64::proxy_slicebytetostring(&arm64_text), Some(target));
     }
 
     #[test]

@@ -6,8 +6,8 @@
 //! drops a store whose address is unknown.
 
 use super::{
-    Arch, Emulator, Flags, Image, MAX_DEPTH, MAX_LITERAL, Path, STACK_TOP, Step, Text, dominant,
-    mask, sign_bit, sign_extend,
+    Arch, Emulator, Flags, Goal, Image, MAX_DEPTH, MAX_LITERAL, Path, STACK_TOP, Step, Text,
+    dominant, mask, sign_bit, sign_extend,
 };
 use iced_x86::{ConditionCode, Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
 use memchr::{memchr_iter, memmem};
@@ -68,6 +68,80 @@ impl Arch for Amd64 {
         dominant(&votes)
     }
 
+    /// The callee of garble v0.15+ `garbleStringCaster` wrappers:
+    /// - v0.15-v0.18.0: `lea rbx, [rax+disp]` (or `mov rbx, rax`);
+    ///   `xor eax, eax`; `mov ecx, imm`; `call slicebytetostring`.
+    /// - v0.18.1+ (`stringConversionAdapter(x, low, high)`):
+    ///   `lea rbx, [rax+rdx]`; `xor eax, eax`; `mov rcx, rsi`; `call slicebytetostring`.
+    fn proxy_slicebytetostring(text: &[u8]) -> Option<usize> {
+        let mut votes: HashMap<usize, u32> = HashMap::new();
+        for at in memmem::find_iter(text, &[0x31, 0xC0, 0xB9]) {
+            let call_at = at + 7;
+            if text.get(call_at) != Some(&0xE8) {
+                continue;
+            }
+            if !has_mov_ecx_len(text, at + 2) {
+                continue;
+            }
+            let has_slice_ptr = at
+                .checked_sub(4)
+                .is_some_and(|p| text[p..at].starts_with(&[0x48, 0x8D, 0x58]))
+                || at
+                    .checked_sub(7)
+                    .is_some_and(|p| text[p..at].starts_with(&[0x48, 0x8D, 0x98]))
+                || at
+                    .checked_sub(3)
+                    .is_some_and(|p| text[p..at] == [0x48, 0x89, 0xC3]);
+            if has_slice_ptr && let Some(target) = call_target(text, call_at) {
+                *votes.entry(target).or_default() += 1;
+            }
+        }
+        // Shared `func(x []byte, low, high int) string` adapter.
+        const ADAPTER: [u8; 10] = [0x48, 0x8D, 0x1C, 0x10, 0x31, 0xC0, 0x48, 0x89, 0xF1, 0xE8];
+        for at in memmem::find_iter(text, &ADAPTER) {
+            if let Some(target) = call_target(text, at + 9) {
+                *votes.entry(target).or_default() += 1;
+            }
+        }
+        dominant(&votes)
+    }
+
+    /// Indirect Go closure call sites (`mov reg, [rdx]; ...; call *reg`).
+    fn proxy_call_sites(text: &[u8]) -> Vec<usize> {
+        const MAX_LOOKAHEAD: usize = 96;
+        let mut sites = Vec::new();
+        for at in memchr_iter(0x8B, text) {
+            let Some(rex) = at.checked_sub(1).and_then(|i| text.get(i).copied()) else {
+                continue;
+            };
+            if !matches!(rex, 0x48 | 0x4C) {
+                continue;
+            }
+            let Some(&modrm) = text.get(at + 1) else {
+                continue;
+            };
+            if modrm & 0xC7 != 0x02 {
+                continue;
+            }
+            let reg_low = (modrm >> 3) & 7;
+            let is_high = rex == 0x4C;
+            let search_start = at + 2;
+            let search_end = (search_start + MAX_LOOKAHEAD).min(text.len());
+            let window = &text[search_start..search_end];
+            let found = if is_high {
+                memmem::find(window, &[0x41, 0xFF, 0xD0 + reg_low])
+            } else {
+                memmem::find(window, &[0xFF, 0xD0 + reg_low])
+            };
+            if let Some(rel) = found {
+                sites.push(search_start + rel);
+            }
+        }
+        sites.sort_unstable();
+        sites.dedup();
+        sites
+    }
+
     /// The entry of every function that checks its stack, in address order. A
     /// function that calls another opens with the check: `cmp rsp, [r14+16]` in
     /// either operand order, or for a larger frame the same comparison with R12
@@ -99,12 +173,8 @@ impl Arch for Amd64 {
     /// the function's entry or a later instruction in it. `None` when the decode
     /// does not land on `site`.
     fn after_previous_call(text: Text<'_>, from: usize, site: usize) -> Option<usize> {
-        let mut decoder = Decoder::with_ip(
-            64,
-            &text.bytes[from..site],
-            text.va + from as u64,
-            DecoderOptions::NONE,
-        );
+        let slice = text.bytes.get(from..site)?;
+        let mut decoder = Decoder::with_ip(64, slice, text.va + from as u64, DecoderOptions::NONE);
         let mut start = from;
         let mut ins = Instruction::default();
         while decoder.can_decode() {
@@ -346,6 +416,10 @@ impl Arch for Amd64 {
             }
             Mnemonic::Jmp => match ins.op_kind(0) {
                 OpKind::NearBranch64 => path.ip = ins.near_branch_target(),
+                OpKind::Register | OpKind::Memory => match path.read(image, &ins, 0) {
+                    Some(target) if emulator.text.has(target) => path.ip = target,
+                    _ => return Step::Dead,
+                },
                 _ => return Step::Dead,
             },
             Mnemonic::Call => {
@@ -355,14 +429,26 @@ impl Arch for Amd64 {
                 } else {
                     path.read(image, &ins, 0)
                 };
-                if here == emulator.goal {
+                let is_goal = match emulator.goal {
+                    Goal::Site(va) => here == va,
+                    Goal::Proxy { .. } => {
+                        direct && target == Some(emulator.callee) && path.depth >= 1
+                    }
+                };
+                if is_goal {
                     return emulator.result::<Self>(path).map_or(Step::Dead, Step::Done);
                 }
                 if !emulator.follow_calls {
                     return Step::Dead;
                 }
+                if let Goal::Proxy { call_site } = emulator.goal
+                    && here == call_site
+                    && (direct || !target.is_some_and(|t| emulator.text.has(t)))
+                {
+                    return Step::Dead;
+                }
                 match target {
-                    // A closure the decoder built: run it.
+                    // A closure the decoder built, or a proxy decoder/caster call.
                     Some(target)
                         if !direct && emulator.text.has(target) && path.depth < MAX_DEPTH =>
                     {
@@ -379,7 +465,9 @@ impl Arch for Amd64 {
                 }
             }
             Mnemonic::Ret => {
-                if path.depth == 0 {
+                if path.depth == 0
+                    || (path.depth == 1 && matches!(emulator.goal, Goal::Proxy { .. }))
+                {
                     return Step::Dead;
                 }
                 path.depth -= 1;
