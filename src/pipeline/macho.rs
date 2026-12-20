@@ -10,7 +10,7 @@ use crate::binary::{
 use crate::go::{GoStringExtractor, pclntab_strings};
 use crate::imports::extract_macho_imports;
 use crate::layouts::Layouts;
-use crate::raw::extract_raw_strings;
+use crate::raw::{extract_raw_strings, extract_wide_strings};
 use crate::rust::RustStringExtractor;
 use crate::types::dedup_by_value;
 use crate::{
@@ -101,6 +101,8 @@ pub(super) fn scan_thin<'d>(
     let mut is_go_binary = false;
     let segments = macho_section_names(macho);
     let section_info = collect_macho_section_info(macho);
+    // Go's packed string data, which byte scans would misread.
+    let mut skip = Vec::new();
     // Thin binary: the slice is the whole file, so no slice base.
     strings.extend(slice_decoders(macho, data, 0, min_length));
     if macho_has_go_sections(macho) {
@@ -117,7 +119,7 @@ pub(super) fn scan_thin<'d>(
         // scan emits the entire blob as one merged garbage string. The
         // structure-based + inline-pattern extractors already cover
         // these regions with correct boundaries.
-        let skip = macho_go_skip_ranges(macho);
+        skip = macho_go_skip_ranges(macho);
         extend_unclaimed(
             &mut strings,
             extract_raw_strings(data, min_length, &segments, &skip),
@@ -190,6 +192,7 @@ pub(super) fn scan_thin<'d>(
         );
         strings.extend(xor_strings);
     }
+    strings.extend(extract_wide_strings(data, min_length, &segments, &skip));
     if !opts.caller_provides_symbols {
         let imports = layouts.with(0, data, |layout| {
             extract_macho_imports(macho, layout, data, 0, min_length)
@@ -219,6 +222,8 @@ pub(super) fn scan_fat<'d>(
     let mut is_go = false;
     let mut is_rust = false;
     let mut segments = Vec::new();
+    // Go's packed string data, which byte scans would misread.
+    let mut skip = Vec::new();
     // Every Mach-O slice, with where it starts in the file and its size.
     let mut slices: Vec<(MachO<'_>, u64, u64)> = Vec::new();
     // Fat-header offsets of each slice within the whole file, so a slice's
@@ -276,7 +281,7 @@ pub(super) fn scan_fat<'d>(
                 // Raw scan fallback, skipping the packed Go string blobs
                 // (see `elf_go_skip_ranges`).
                 let base = usize::try_from(slice_base).unwrap_or(usize::MAX);
-                let skip: Vec<_> = macho_go_skip_ranges(&macho)
+                skip = macho_go_skip_ranges(&macho)
                     .into_iter()
                     .map(|r| r.start.saturating_add(base)..r.end.saturating_add(base))
                     .collect();
@@ -354,6 +359,7 @@ pub(super) fn scan_fat<'d>(
             }
         }
     }
+    strings.extend(extract_wide_strings(data, min_length, &segments, &skip));
     // Each slice has its own imports and code signature.
     for (macho, base, size) in &slices {
         let slice = binary::file_range_clamped(data, *base, *size).unwrap_or_default();

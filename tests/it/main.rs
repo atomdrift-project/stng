@@ -43,6 +43,7 @@ mod macho_clock_lcg;
 mod macho_codesig;
 mod macho_go_pclntab;
 mod macho_objc_strings;
+mod macho_wide_strings;
 mod multibyte_xor;
 mod nul_table_xor;
 mod overlay;

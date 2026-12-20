@@ -208,8 +208,9 @@ fn classify_runs(
 /// Extract UTF-16LE wide strings from binary data.
 ///
 /// Windows binaries commonly use UTF-16LE for strings (file paths, registry keys,
-/// .NET strings, resource data). This scans for the characteristic pattern of
-/// ASCII bytes alternating with null bytes.
+/// .NET strings, resource data), and .NET Native AOT does on every platform.
+/// This scans for the characteristic pattern of ASCII bytes alternating with
+/// null bytes, at any alignment: packed data puts strings at odd offsets too.
 pub(crate) fn extract_wide_strings(
     data: &[u8],
     min_length: usize,
@@ -218,6 +219,9 @@ pub(crate) fn extract_wide_strings(
 ) -> Vec<ExtractedString> {
     let segment_names_set: HashSet<&str> = segment_names.iter().map(String::as_str).collect();
     let skip_ranges = &RangeSet::new(skip_ranges.iter().cloned());
+    let native_aot = segment_names
+        .iter()
+        .any(|name| matches!(name.as_str(), "__managedcode" | ".managed"));
     let mut strings = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
@@ -229,29 +233,16 @@ pub(crate) fn extract_wide_strings(
     // Reusable buffer to avoid per-string allocation
     let mut code_units: Vec<u16> = Vec::with_capacity(256);
 
-    // Use memchr to jump to zero bytes — UTF-16LE ASCII is [char, 0x00],
-    // so every valid wide char has a zero at an odd offset.  Scanning for
-    // zeros and checking the preceding byte is much faster than inspecting
-    // every byte pair sequentially.
     let mut i = 0;
-    for zero_pos in memchr_iter(0, data) {
-        // We need the zero at an odd offset (hi byte of a UTF-16LE pair)
-        if zero_pos == 0 || zero_pos % 2 == 0 {
-            continue;
-        }
+    for unit in wide_ascii_units(data) {
         // Skip positions we've already consumed
-        if zero_pos < i + 1 {
-            continue;
-        }
-
-        let lo = data[zero_pos - 1];
-        if !(lo.is_ascii_graphic() || matches!(lo, b' ' | b'\t' | b'\n' | b'\r')) {
+        if unit < i {
             continue;
         }
 
         // Walk backward to find the true start of this wide string run,
         // but never before the last consumed position.
-        let mut start = zero_pos - 1;
+        let mut start = unit;
         while start >= i + 2 {
             let prev_lo = data[start - 2];
             let prev_hi = data[start - 1];
@@ -281,6 +272,14 @@ pub(crate) fn extract_wide_strings(
                 break;
             }
         }
+        if native_aot
+            && let Some(&[last, command]) = data.get(j..j + 2)
+            && (last.is_ascii_graphic() || last == b' ')
+            && is_dehydrated_zero_fill(command)
+        {
+            code_units.push(u16::from(last));
+            j += 1;
+        }
         // Advance past this run (and null terminator if present)
         i = j;
         if j + 1 < data.len() && data[j] == 0 && data[j + 1] == 0 {
@@ -289,6 +288,14 @@ pub(crate) fn extract_wide_strings(
 
         if code_units.len() < min_length {
             continue;
+        }
+        // Compilers align UTF-16, so an odd offset is weaker evidence: tables of
+        // small integers read there as a few ASCII letters among other scripts.
+        if start % 2 == 1 {
+            let ascii = code_units.iter().filter(|&&unit| unit < 0x80).count();
+            if ascii * 2 < code_units.len() {
+                continue;
+            }
         }
 
         let decoded = String::from_utf16_lossy(&code_units);
@@ -318,6 +325,45 @@ pub(crate) fn extract_wide_strings(
     }
 
     strings
+}
+
+/// Offsets of every printable ASCII byte followed by a zero: the UTF-16LE code
+/// units a wide string is recognized by.
+///
+/// Binaries are full of zeros and nearly free of these, so whole blocks are
+/// ruled out first, in a loop without branches that compiles to vector code.
+fn wide_ascii_units(data: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    const BLOCK: usize = 64;
+    let is_unit = |(&lo, &hi): (&u8, &u8)| {
+        (hi == 0) & (matches!(lo, b' '..=b'~') | matches!(lo, b'\t' | b'\n' | b'\r'))
+    };
+    let highs = data.get(1..).unwrap_or_default();
+    data.chunks(BLOCK)
+        .zip(highs.chunks(BLOCK))
+        .enumerate()
+        .filter(move |(_, (lows, highs))| {
+            lows.iter()
+                .zip(*highs)
+                .fold(false, |any, pair| any | is_unit(pair))
+        })
+        .flat_map(move |(block, (lows, highs))| {
+            lows.iter()
+                .zip(highs)
+                .enumerate()
+                .filter(move |&(_, pair)| is_unit(pair))
+                .map(move |(at, _)| block * BLOCK + at)
+        })
+}
+
+/// Whether `command` is a zero fill long enough to end a string in .NET Native
+/// AOT's dehydrated data.
+///
+/// That format stores literal bytes between one-byte commands: the operation in
+/// the low three bits (1 fills zeros), its length above them. A string's closing
+/// zeros (its last character's high byte and the terminator, three at least)
+/// become one such command, right after that character's low byte.
+const fn is_dehydrated_zero_fill(command: u8) -> bool {
+    command & 0b111 == 1 && command >> 3 >= 3
 }
 
 /// Check if a UTF-16 code unit represents a valid printable character.
@@ -368,6 +414,77 @@ mod tests {
         );
         // The NUL terminator is excluded from the recorded span.
         assert_eq!(s.source_spans().collect::<Vec<_>>(), vec![(0, 10)]);
+    }
+
+    /// Packed formats align nothing, so one file holds runs at odd and even
+    /// offsets.
+    #[test]
+    fn wide_strings_are_found_at_any_alignment() {
+        let data = b"\x01H\0e\0l\0l\0o\0\0\0\x07w\0o\0r\0l\0d\0\0\0";
+        let found: Vec<_> = extract_wide_strings(data, 4, &[], &[])
+            .into_iter()
+            .map(|s| (s.value, s.data_offset))
+            .collect();
+        assert_eq!(found, [("Hello".to_string(), 1), ("world".to_string(), 14)]);
+    }
+
+    /// The block filter loses nothing at block edges or at the end of input.
+    #[test]
+    fn wide_ascii_units_cover_every_offset() {
+        for len in 0..200 {
+            for at in 0..len {
+                let mut data = vec![0xFF; len];
+                data[at] = b'A';
+                if at + 1 < len {
+                    data[at + 1] = 0;
+                }
+                let expected: &[usize] = if at + 1 < len { &[at] } else { &[] };
+                assert_eq!(wide_ascii_units(&data).collect::<Vec<_>>(), expected);
+            }
+        }
+    }
+
+    /// A table of small 16-bit integers reads as mixed scripts. Taken at an odd
+    /// offset it is noise; aligned, the same text stands.
+    #[test]
+    fn misaligned_wide_strings_must_be_mostly_ascii() {
+        let table: Vec<u8> = "P\u{100}\u{204}\u{405}\u{103}\u{150}"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .chain([0, 0])
+            .collect();
+        assert_eq!(extract_wide_strings(&table, 4, &[], &[]).len(), 1);
+        let misaligned = [&[1], table.as_slice()].concat();
+        assert!(extract_wide_strings(&misaligned, 4, &[], &[]).is_empty());
+    }
+
+    /// Native AOT's zero-fill command replaces the last character's high byte.
+    /// Only a file with a Native AOT code section is read that way, and only a
+    /// command that could hold the terminator.
+    #[test]
+    fn native_aot_zero_fill_ends_a_wide_string() {
+        let scan = |data: &[u8], section: &str| -> Vec<(String, u32)> {
+            extract_wide_strings(data, 4, &[section.to_string()], &[])
+                .into_iter()
+                .map(|s| (s.value, s.data_len))
+                .collect()
+        };
+        // Zero fill of five bytes: 5 << 3 | 1.
+        let filled = b"/\0b\0a\0s\0h\x29\x05";
+        for section in ["__managedcode", ".managed"] {
+            assert_eq!(scan(filled, section), [("/bash".to_string(), 9)]);
+        }
+        assert_eq!(scan(filled, "__text"), [("/bas".to_string(), 8)]);
+        // A two-byte fill cannot close a string; 0x2A is another operation.
+        for command in [0x11, 0x2A] {
+            let mut other = filled.to_vec();
+            other[9] = command;
+            assert_eq!(
+                scan(&other, "__managedcode"),
+                [("/bas".to_string(), 8)],
+                "{command:#x}"
+            );
+        }
     }
 
     /// A raw ASCII run is located at its trimmed value's own bytes, so a
