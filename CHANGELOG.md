@@ -2,17 +2,17 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
-## Unreleased
+## 3.2.1 (2026-12-20)
 
-### Features
+### Fixes
 
-- Scan Mach-O files for UTF-16 strings, as PE and ELF already were.
-- Find UTF-16 strings at odd offsets, where packed data such as .NET Native AOT literals puts half of them.
-- Restore the last character of .NET Native AOT literals, so `/bin/launchct` is `/bin/launchctl` again.
+- Mach-O files are now scanned for UTF-16 strings; only PE and ELF were, so macOS malware kept its secrets.
+- UTF-16 strings at odd offsets are no longer missed; packed .NET Native AOT data puts half of them there.
+- .NET Native AOT strings no longer lose their last character, which had mangled names like `/bin/launchctl`.
 
 ### Optimizations
 
-- Rule out 64-byte blocks without UTF-16 in vector code, making the wide scan cheaper on PE and ELF.
+- Blocks without UTF-16 are ruled out 64 bytes at a time, so wide scans of PE and ELF cost less.
 
 ## 3.2.0 (2026-12-16)
 
