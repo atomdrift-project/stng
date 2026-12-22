@@ -4,13 +4,15 @@ use super::{
     Scan, extend_unclaimed, extract_stack_strings_from_ranges, merge_imports, unclaimed_raw_strings,
 };
 use crate::binary::{
-    self, collect_macho_section_info, macho_go_skip_ranges, macho_has_go_sections,
+    self, RangeSet, collect_macho_section_info, macho_go_skip_ranges, macho_has_go_sections,
     macho_section_names,
 };
 use crate::go::{GoStringExtractor, pclntab_strings};
 use crate::imports::extract_macho_imports;
 use crate::layouts::Layouts;
-use crate::raw::{extract_raw_strings, extract_wide_strings};
+use crate::raw::{
+    PrintableRunContext, extract_raw_strings, extract_wide_strings, scan_raw_strings,
+};
 use crate::rust::RustStringExtractor;
 use crate::types::dedup_by_value;
 use crate::{
@@ -379,6 +381,12 @@ pub(super) fn scan_fat<'d>(
     }
 }
 
+/// How many times the file's size the per-section scans may read in total.
+/// Real sections do not overlap, so they add up to about one; a zerofill
+/// section, whose offset is 0, can add a pass each. Forged headers can name
+/// the same bytes thousands of times, which cost minutes for a small file.
+const MAX_SECTION_PASSES: usize = 8;
+
 /// Raw-scan every non-executable Mach-O section so string-literal sections the
 /// targeted extractor skips — notably `__objc_methname` — and the leading entry
 /// of each section still surface. Each section is
@@ -389,6 +397,7 @@ pub(super) fn scan_fat<'d>(
 /// sections are covered by the stack-string / disassembly passes, so raw-scanning
 /// their instruction bytes here would only add noise. Results are de-duplicated
 /// by value within this pass; callers merge them against what they already hold.
+/// Sections past [`MAX_SECTION_PASSES`] are left to the caller's whole-file scan.
 fn scan_macho_sections(
     data: &[u8],
     min_length: usize,
@@ -397,6 +406,12 @@ fn scan_macho_sections(
 ) -> Vec<ExtractedString> {
     let mut out = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
+    let context = PrintableRunContext {
+        min_length,
+        segment_names_set: &segments.iter().map(String::as_str).collect(),
+        skip_ranges: &RangeSet::default(),
+    };
+    let mut budget = data.len().saturating_mul(MAX_SECTION_PASSES);
     // The first section to yield a value claims it, so walk sections in file
     // order.
     let mut sections: Vec<&binary::SectionInfo> = section_info.iter().collect();
@@ -408,7 +423,15 @@ fn scan_macho_sections(
         let Some(section_bytes) = binary::file_range(data, info.file_offset, info.size) else {
             continue;
         };
-        for mut s in extract_raw_strings(section_bytes, min_length, segments, &[]) {
+        let Some(left) = budget.checked_sub(section_bytes.len()) else {
+            tracing::debug!(
+                MAX_SECTION_PASSES,
+                "Mach-O section scan: overlapping sections exhausted the budget"
+            );
+            break;
+        };
+        budget = left;
+        for mut s in scan_raw_strings(section_bytes, context) {
             // The raw scanner offsets are relative to `section_bytes`; lift them
             // to the file by adding the section's file offset.
             s.rebase(info.file_offset);

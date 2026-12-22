@@ -83,25 +83,20 @@ pub(crate) fn extract_arm64_stack_xor_strings(
     let mut results = Vec::new();
     let mut budget = Budget(MAX_DECODE_WORK);
 
-    for (section, _) in crate::binary::macho_sections(macho) {
-        if (section.flags & S_ATTR_SOME_INSTRUCTIONS) == 0 || section.size < 4 {
-            continue;
-        }
-
-        let start = section.offset as usize;
-        let Ok(size) = usize::try_from(section.size) else {
-            continue;
-        };
-        let Some(end) = start.checked_add(size) else {
-            continue;
-        };
-        let Some(code) = arch_data.get(start..end) else {
-            continue;
-        };
-
+    // Merged, so headers naming the same code many times cost one pass.
+    let ranges = crate::binary::macho_sections(macho)
+        .filter(|(section, _)| section.flags & S_ATTR_SOME_INSTRUCTIONS != 0)
+        .filter_map(|(section, _)| {
+            let start = section.offset as usize;
+            let end = start.checked_add(usize::try_from(section.size).ok()?)?;
+            (end <= arch_data.len()).then_some(start..end)
+        })
+        .collect();
+    for range in crate::binary::merge_overlapping(ranges) {
+        let offset = arch_base_offset + range.start as u64;
         results.extend(extract_section(
-            code,
-            arch_base_offset + u64::from(section.offset),
+            &arch_data[range],
+            offset,
             min_length,
             &mut budget,
         ));

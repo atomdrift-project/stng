@@ -92,10 +92,24 @@ struct Section {
 struct Image<'a> {
     data: &'a [u8],
     base: u64,
+    /// Non-empty, by ascending `rva`; see [`Image::new`].
     sections: Vec<Section>,
 }
 
 impl<'a> Image<'a> {
+    /// Orders `sections` for [`Memory::byte`], which runs for every byte the
+    /// replay reads: a file can declare tens of thousands of sections, too
+    /// many to walk each time.
+    fn new(data: &'a [u8], base: u64, mut sections: Vec<Section>) -> Self {
+        sections.retain(|s| s.size > 0);
+        sections.sort_by_key(|s| s.rva);
+        Self {
+            data,
+            base,
+            sections,
+        }
+    }
+
     fn from_pe(pe: &PE<'_>, data: &'a [u8]) -> Self {
         let sections = pe
             .sections
@@ -115,11 +129,7 @@ impl<'a> Image<'a> {
                 })
             })
             .collect();
-        Self {
-            data,
-            base: pe.image_base,
-            sections,
-        }
+        Self::new(data, pe.image_base, sections)
     }
 
     /// The sections of the Mach-O slice at `slice_base` in `data` that hold
@@ -150,11 +160,7 @@ impl<'a> Image<'a> {
                 })
             })
             .collect();
-        Self {
-            data,
-            base,
-            sections,
-        }
+        Self::new(data, base, sections)
     }
 
     /// The bytes of `section`.
@@ -166,10 +172,11 @@ impl<'a> Image<'a> {
 impl Memory for Image<'_> {
     fn byte(&self, va: u64) -> Option<(u8, u32)> {
         let rva = u32::try_from(va.checked_sub(self.base)?).ok()?;
-        let s = self
-            .sections
-            .iter()
-            .find(|s| rva.wrapping_sub(s.rva) < s.size)?;
+        let after = self.sections.partition_point(|s| s.rva <= rva);
+        let s = self.sections[..after].last()?;
+        if rva - s.rva >= s.size {
+            return None;
+        }
         let off = s.off + (rva - s.rva) as usize;
         Some((self.data[off], u32::try_from(off).ok()?))
     }

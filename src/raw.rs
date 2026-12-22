@@ -13,15 +13,28 @@ pub(crate) fn extract_raw_strings(
     segment_names: &[String],
     skip_ranges: &[Range<usize>],
 ) -> Vec<ExtractedString> {
-    // Build a set of known segment/section names for quick lookup
-    let segment_names_set: HashSet<&str> = segment_names.iter().map(String::as_str).collect();
-    let skip_ranges = &RangeSet::new(skip_ranges.iter().cloned());
+    scan_raw_strings(
+        data,
+        PrintableRunContext {
+            min_length,
+            segment_names_set: &segment_names.iter().map(String::as_str).collect(),
+            skip_ranges: &RangeSet::new(skip_ranges.iter().cloned()),
+        },
+    )
+}
 
-    let context = PrintableRunContext {
+/// [`extract_raw_strings`] with the lookup sets already built, for a caller
+/// that scans many pieces of one file: the names are the file's to choose,
+/// and rebuilding their set for every section is quadratic in sections.
+pub(crate) fn scan_raw_strings(
+    data: &[u8],
+    context: PrintableRunContext<'_>,
+) -> Vec<ExtractedString> {
+    let PrintableRunContext {
         min_length,
-        segment_names_set: &segment_names_set,
         skip_ranges,
-    };
+        ..
+    } = context;
 
     // The two scan strategies are independent full passes over `data`, so run
     // them concurrently. Each keeps its own dedup set; in the merge below

@@ -404,26 +404,19 @@ pub(crate) fn extract_macho_xor_macho_strings(
     let mut out = Vec::new();
     let mut payload_count = 0;
     let mut work = 0usize;
-    for (section, _) in crate::binary::macho_sections(macho) {
-        if !section.name().is_ok_and(|name| name == "__const") {
-            continue;
-        }
-        let Ok(start) = usize::try_from(slice_base.saturating_add(u64::from(section.offset)))
-        else {
-            continue;
-        };
-        let Ok(size) = usize::try_from(section.size) else {
-            continue;
-        };
-        if !(4096..=MAX_SECTION_SIZE).contains(&size) {
-            continue;
-        }
-        let Some(end) = start.checked_add(size) else {
-            continue;
-        };
-        let Some(encoded_section) = data.get(start..end) else {
-            continue;
-        };
+    // Merged, so headers naming the same bytes many times cost one scan.
+    let ranges = crate::binary::macho_sections(macho)
+        .filter(|(section, _)| section.name().is_ok_and(|name| name == "__const"))
+        .filter_map(|(section, _)| {
+            let start = usize::try_from(slice_base.checked_add(u64::from(section.offset))?).ok()?;
+            let size = usize::try_from(section.size).ok()?;
+            let end = start.checked_add(size)?;
+            ((4096..=MAX_SECTION_SIZE).contains(&size) && end <= data.len()).then_some(start..end)
+        })
+        .collect();
+    for range in crate::binary::merge_overlapping(ranges) {
+        let start = range.start;
+        let encoded_section = &data[range];
 
         let mut cursor = 0usize;
         while cursor

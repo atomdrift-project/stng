@@ -172,11 +172,22 @@ pub(crate) fn macho_is_rust(macho: &MachO<'_>) -> bool {
                 return true;
             }
             if matches!(name, "__const" | "__cstring") && seg.name().ok() == Some("__TEXT") {
-                rodata.push(bytes);
+                rodata.push((sec.offset as usize, bytes));
             }
         }
     }
-    rodata.into_iter().any(has_rust_content)
+    // Headers can name the same bytes thousands of times. Search only what
+    // earlier sections did not cover, stepping back far enough to see a
+    // needle that straddles the edge.
+    rodata.sort_unstable_by_key(|&(start, _)| start);
+    let needle = RUST_CONTENT_NEEDLES.iter().map(|n| n.len()).max();
+    let overlap = needle.unwrap_or(0);
+    let mut covered = 0usize;
+    rodata.into_iter().any(|(start, bytes)| {
+        let from = covered.saturating_sub(overlap).saturating_sub(start);
+        covered = covered.max(start.saturating_add(bytes.len()));
+        bytes.get(from..).is_some_and(has_rust_content)
+    })
 }
 
 /// Check if an ELF binary appears to be a Rust binary.

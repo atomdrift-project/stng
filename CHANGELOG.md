@@ -2,11 +2,17 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
-## Unreleased
+## 3.2.2 (2026-12-22)
+
+### Security
+
+- Forged Mach-O headers naming the same bytes thousands of times no longer cost minutes for a small file.
+- Files declaring tens of thousands of sections no longer slow every byte read by the XOR interpreter.
+- Update `binform` to 1.0.1, which bounds time and memory spent on hostile export tries, jump tables and names.
 
 ### Fixes
 
-- Multi-line UTF-16 strings are no longer dropped as garbage, so configs, scripts and notes compiled into Windows and .NET binaries are reported.
+- Multi-line UTF-16 strings are no longer dropped, so scripts and configs in Windows and .NET binaries surface.
 
 ## 3.2.1 (2026-12-20)
 
