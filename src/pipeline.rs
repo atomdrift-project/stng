@@ -465,7 +465,19 @@ pub(crate) fn passes_garbage_filter(s: &ExtractedString, code_ranges: &[Range<us
         // all on the main path), so it was always `None` here in practice.
         arch: None,
     };
-    !validation::is_garbage_with_context(&s.value, &ctx)
+    let is_text = |text: &str| !validation::is_garbage_with_context(text, &ctx);
+    // One wide string can hold a whole config or script, and the garbage check
+    // rejects any embedded control character. Judge such text by its lines.
+    // Tables of small integers read as UTF-16 have line feeds too, but their
+    // lines are short.
+    if s.method == StringMethod::WideString && s.value.contains('\n') {
+        const MIN_LINE: usize = 8;
+        return s
+            .value
+            .lines()
+            .any(|line| line.trim().len() >= MIN_LINE && is_text(line));
+    }
+    is_text(&s.value)
 }
 
 /// Raw-scan strings minus what the language passes in `claimed` already cover.

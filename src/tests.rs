@@ -67,6 +67,25 @@ fn instruction_referenced_text_preserves_layout_without_exempting_raw_noise() {
     ));
 }
 
+#[test]
+fn multiline_wide_text_is_judged_by_its_lines() {
+    let wide = |text| passes_garbage_filter(&at(text, 0, StringMethod::WideString), &[]);
+    // A config compiled into a .NET binary, and a note in another script.
+    assert!(wide(
+        "{\r\n  \"ssl\": true,\r\n  \"update_servers\": \"rmm.example.net:443\"\r\n}"
+    ));
+    assert!(wide("Ваши файлы зашифрованы\r\nНапишите нам"));
+    // Tables of small integers read as UTF-16, seen in real binaries.
+    for noise in [
+        "_\u{20c4}\nĀ",
+        "èñÑ\n/26AEIM",
+        "U\tV\tWXY\t\t\tZ[\\",
+        "88\r99_::8;;[<<",
+    ] {
+        assert!(!wide(noise), "{noise:?}");
+    }
+}
+
 fn at(value: &str, offset: u64, method: StringMethod) -> ExtractedString {
     ExtractedString {
         value: value.to_string(),

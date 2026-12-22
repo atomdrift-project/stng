@@ -2,6 +2,12 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
+## Unreleased
+
+### Fixes
+
+- Multi-line UTF-16 strings are no longer dropped as garbage, so configs, scripts and notes compiled into Windows and .NET binaries are reported.
+
 ## 3.2.1 (2026-12-20)
 
 ### Fixes
