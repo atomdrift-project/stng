@@ -54,7 +54,7 @@ symbols_provided	corpus/pe/protopterus_2026.exe	360	e31fddbc03c9424a	RawScan=261
 symbols_provided	corpus/pe/pstore_drive_worm.exe	230	9ea78f6c2fe49ddb	RawScan=202 WideString=1 XorDecode=27
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/sse_movabs_xor.exe	148	f1110fd795525c1d	RawScan=132 StackString=1 XorDecode=14 XorStackPair=1
-symbols_provided	corpus/pe/threadracer.exe	724	e0e52c6e9e6a4dfe	RawScan=528 StackString=1 Structure=1 WideString=194
+symbols_provided	corpus/pe/threadracer.exe	727	9e6df7fb1f2cc546	RawScan=528 StackString=1 Structure=1 WideString=197
 symbols_provided	corpus/pe/winsock_xor_table.dll	82	f96fca89cb608c5c	RawScan=61 XorDecode=21
 symbols_provided	corpus/pe/wizardnet_downloader.dll	3292	1b2d76ea6cd4d9ac	RawScan=2292 StackString=1 Structure=1 WideString=998
 symbols_provided	corpus/pe/zyravpn_tun2socks.exe	24254	ba9787a9880a2d81	InstructionPattern=3747 PclntabSymbol=18501 RawScan=182 StackString=69 Structure=1740 WideString=15
