@@ -103,7 +103,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 [[package]]
 name = "binform"
 version = "1.0.1"
-source = "git+https://github.com/atomdrift-project/binform.git#9b1142a5f14da8a582ef62fd19e207e760ebd084"
+source = "git+https://github.com/atomdrift-project/binform.git#47a7cb6b98c5378b28cc2db6f82ece5dacc8f397"
 dependencies = [
  "gimli",
  "iced-x86",
@@ -796,9 +796,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.282"
+version = "2.1.283"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf7811e8f288c4e51712d00e1955e7eae0088155411f0c546bef88d11d00485"
+checksum = "2340eed5346825622847452b39d0ed75c708776208659031cae68884585eabff"
 dependencies = [
  "psl-types",
 ]
