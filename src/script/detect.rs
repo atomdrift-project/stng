@@ -21,6 +21,8 @@ pub enum ScriptLanguage {
     Batch,
     /// VBScript, including VBScript.Encode.
     VbScript,
+    /// An HTML page a script writes. Never detected, only decoded.
+    Html,
 }
 
 impl ScriptLanguage {
@@ -35,6 +37,7 @@ impl ScriptLanguage {
             Self::PowerShell => "powershell",
             Self::Batch => "batch",
             Self::VbScript => "vbscript",
+            Self::Html => "html",
         }
     }
 }

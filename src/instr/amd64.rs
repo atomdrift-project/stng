@@ -311,21 +311,12 @@ pub(super) fn extract_backward_strings(
     // The LEA+immediate-length pair itself remains exact, so widening this
     // bounded association window does not make arbitrary printable data a
     // candidate; it only lets a valid pair survive intervening setup code.
-    let scan_start = call_pos.saturating_sub(256);
-    let mut pos = scan_start;
+    let mut pos = call_pos.saturating_sub(256);
 
-    while pos + 7 <= call_pos {
-        // REX.W LEA r64, [rip+disp32]: (48|4C) 8D [mod=00, rm=101] disp32.
-        let rex = text_data[pos];
-        if (rex != 0x48 && rex != 0x4C) || text_data[pos + 1] != 0x8D {
-            pos += 1;
-            continue;
-        }
-        let modrm = text_data[pos + 2];
-        if (modrm & 0xC7) != 0x05 {
-            pos += 1;
-            continue;
-        }
+    // Each LEA that ends at or before the CALL, none overlapping the last.
+    while let Some(lea) = next_rip_lea(text_data, pos, call_pos) {
+        pos = lea;
+        let (rex, modrm) = (text_data[pos], text_data[pos + 2]);
 
         let offset = i32::from_le_bytes([
             text_data[pos + 3],
@@ -363,6 +354,25 @@ pub(super) fn extract_backward_strings(
         }
 
         pos += 7; // past this LEA
+    }
+}
+
+/// Where the first `REX.W LEA r64, [rip+disp32]` at or after `from` starts,
+/// if it ends at or before `end`: `(48|4C) 8D`, a ModRM of mod 00 and rm 101,
+/// and four displacement bytes.
+///
+/// The opcode byte is sought, since few bytes of code are one: trying every
+/// byte of the 256 before every CALL was most of what the CALL scan cost.
+fn next_rip_lea(text: &[u8], from: usize, end: usize) -> Option<usize> {
+    let mut pos = from;
+    loop {
+        // The opcodes of the LEAs that start in `pos..=end - 7`.
+        let opcodes = text.get(pos.checked_add(1)?..end.checked_sub(5)?)?;
+        pos += memchr::memchr(0x8D, opcodes)?;
+        if matches!(text[pos], 0x48 | 0x4C) && text[pos + 2] & 0xC7 == 0x05 {
+            return Some(pos);
+        }
+        pos += 1;
     }
 }
 
@@ -655,3 +665,6 @@ mod mov_imm32_tests;
 
 #[cfg(test)]
 mod push_length_tests;
+
+#[cfg(test)]
+mod rip_lea_tests;

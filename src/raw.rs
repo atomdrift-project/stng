@@ -3,7 +3,7 @@
 use crate::binary::RangeSet;
 use crate::classifier;
 use crate::types::{ExtractedString, StringKind, StringMethod};
-use memchr::memchr_iter;
+use memchr::memchr;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -46,38 +46,14 @@ pub(crate) fn scan_raw_strings(
             // Strategy 1: Null-terminated strings
             let mut strings = Vec::new();
             let mut seen: HashSet<String> = HashSet::new();
-            let mut prev_end = 0usize;
             let mut strat1_runs = Vec::new();
-            for null_pos in memchr_iter(0, data) {
-                let chunk = &data[prev_end..null_pos];
-                let chunk_start = prev_end;
-                prev_end = null_pos + 1;
-
-                if chunk.len() < min_length {
+            for run in null_terminated_runs(data, min_length) {
+                if skip_ranges.contains(run.start) {
                     continue;
                 }
-
-                // Find the last contiguous printable run that ends at the chunk
-                // boundary. Scan backwards from the end to stop early.
-                let mut run_len = 0;
-                for &b in chunk.iter().rev() {
-                    if b.is_ascii_graphic() || b.is_ascii_whitespace() {
-                        run_len += 1;
-                    } else {
-                        break;
-                    }
-                }
-
-                if run_len >= min_length {
-                    let start = chunk.len() - run_len;
-                    let abs_start = chunk_start + start;
-                    if skip_ranges.contains(abs_start) {
-                        continue;
-                    }
-                    strat1_runs.push((abs_start, &chunk[start..]));
-                    if strat1_runs.len() >= RUN_BATCH {
-                        classify_runs(&mut strat1_runs, context, false, &mut strings, &mut seen);
-                    }
+                strat1_runs.push((run.start, &data[run]));
+                if strat1_runs.len() >= RUN_BATCH {
+                    classify_runs(&mut strat1_runs, context, false, &mut strings, &mut seen);
                 }
             }
             classify_runs(&mut strat1_runs, context, false, &mut strings, &mut seen);
@@ -101,6 +77,31 @@ pub(crate) fn scan_raw_strings(
     );
 
     strings
+}
+
+/// Each run of at least `min_length` printable bytes that a NUL ends, in
+/// order: the printable bytes just before the NUL, back to the first byte
+/// that is not one.
+fn null_terminated_runs(data: &[u8], min_length: usize) -> impl Iterator<Item = Range<usize>> {
+    let mut next = 0;
+    std::iter::from_fn(move || {
+        loop {
+            let null = next + memchr(0, data.get(next..)?)?;
+            let printable = |b: &&u8| b.is_ascii_graphic() || b.is_ascii_whitespace();
+            let run = data[next..null].iter().rev().take_while(printable).count();
+            next = null + 1;
+            // A binary's zeros come in runs, a quarter of its bytes, and no
+            // run ends at a zero that follows a zero: step over them, where
+            // a search for each cost more than the rest of the pass. (An
+            // empty run is one when no length is asked for.)
+            if min_length > 0 {
+                next += data[next..].iter().take_while(|&&b| b == 0).count();
+            }
+            if run >= min_length {
+                return Some(null - run..null);
+            }
+        }
+    })
 }
 
 /// Extract strings by scanning for runs of printable ASCII characters.
@@ -407,6 +408,56 @@ fn is_valid_wide_char(code_unit: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The runs as they read: the bytes between each NUL and the one before
+    /// it, and the printable bytes they end with.
+    fn runs_null_by_null(data: &[u8], min_length: usize) -> Vec<Range<usize>> {
+        let mut runs = Vec::new();
+        let mut prev_end = 0;
+        for null in memchr::memchr_iter(0, data) {
+            let chunk = &data[prev_end..null];
+            prev_end = null + 1;
+            let run = chunk
+                .iter()
+                .rev()
+                .take_while(|b| b.is_ascii_graphic() || b.is_ascii_whitespace())
+                .count();
+            if chunk.len() >= min_length && run >= min_length {
+                runs.push(null - run..null);
+            }
+        }
+        runs
+    }
+
+    #[test]
+    fn runs_that_a_nul_ends_are_found_as_reading_every_nul_would() {
+        let mut seed = 7_u64;
+        let mut byte = |alphabet: &[u8]| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            alphabet[(seed >> 33) as usize % alphabet.len()]
+        };
+        let mut found = 0;
+        for alphabet in [
+            &b"\0\0\0ab \n\x01"[..],
+            b"\0abcdefgh\t\xff",
+            b"abc",
+            b"\0",
+            b"\0\0a",
+        ] {
+            for len in [0, 1, 2, 9, 400] {
+                let data: Vec<u8> = (0..len).map(|_| byte(alphabet)).collect();
+                for min_length in 0..6 {
+                    let want = runs_null_by_null(&data, min_length);
+                    let got: Vec<_> = null_terminated_runs(&data, min_length).collect();
+                    assert_eq!(got, want, "{min_length} in {}", data.escape_ascii());
+                    found += want.len();
+                }
+            }
+        }
+        assert!(found > 500, "only {found} runs");
+    }
 
     /// A UTF-16LE wide string records its *source* extent in `data_len`, which is
     /// ~2× the decoded value's byte length — the documented headline case.

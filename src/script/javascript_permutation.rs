@@ -89,7 +89,7 @@ fn fingerprint(s: &str) -> Option<(String, Vec<u64>)> {
     }
     Some((out, nums))
 }
-fn unquote(s: &str) -> Option<String> {
+pub(super) fn unquote(s: &str) -> Option<String> {
     let body = s.get(1..s.len().checked_sub(1)?)?;
     let mut out = String::new();
     let mut cs = body.chars().peekable();
@@ -121,7 +121,7 @@ fn unquote(s: &str) -> Option<String> {
     }
     Some(out)
 }
-fn body_end(s: &str, start: usize) -> Option<usize> {
+pub(super) fn body_end(s: &str, start: usize) -> Option<usize> {
     let b = s.as_bytes();
     let mut i = start;
     let mut depth = 1;

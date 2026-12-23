@@ -242,22 +242,46 @@ fn try_cloud_host_anchor(s: &str) -> Option<String> {
     if dot_count == 0 || (dot_count < 2 && !s.contains('/')) {
         return None;
     }
-    let lower = s.to_ascii_lowercase();
-    if CLOUD_HOST_SUFFIXES.iter().any(|suf| lower.contains(suf)) {
-        return None;
-    }
+    // Every suffix starts with a dot, and no shift moves a dot: a shifted
+    // suffix starts at one of the string's own dots. The smallest shift
+    // wins, and a suffix already in plain sight (shift 0) means there is
+    // nothing to decode.
+    let bytes = s.as_bytes();
+    let shift = memchr::memchr_iter(b'.', bytes)
+        .flat_map(|dot| {
+            let from = bytes.get(dot..).unwrap_or_default();
+            CLOUD_HOST_SUFFIXES
+                .iter()
+                .filter_map(move |suffix| shift_onto(from, suffix.as_bytes()))
+        })
+        .min()
+        .filter(|&shift| shift != 0)?;
+    Some(rotate_str(s, shift))
+}
 
-    for shift in 1_u8..26 {
-        let rotated = rotate_str(s, shift);
-        let rot_lower = rotated.to_ascii_lowercase();
-        if CLOUD_HOST_SUFFIXES
-            .iter()
-            .any(|suf| rot_lower.contains(suf))
-        {
-            return Some(rotated);
+/// The shift in `0..26` that turns the start of `text` into `target`, letter
+/// case aside: every letter of `target` by the same amount, and every other
+/// byte of it as it stands.
+fn shift_onto(text: &[u8], target: &[u8]) -> Option<u8> {
+    let text = text.get(..target.len())?;
+    let mut shift = None;
+    for (from, &to) in text.iter().map(u8::to_ascii_lowercase).zip(target) {
+        if !to.is_ascii_lowercase() {
+            if from != to {
+                return None;
+            }
+            continue;
         }
+        if !from.is_ascii_lowercase() {
+            return None;
+        }
+        let by = (26 + to - from) % 26;
+        if shift.is_some_and(|shift| shift != by) {
+            return None;
+        }
+        shift = Some(by);
     }
-    None
+    shift
 }
 
 #[cfg(test)]
@@ -395,5 +419,57 @@ mod tests {
                 "expected plaintext indicator {plain:?}"
             );
         }
+    }
+
+    /// Anchor C as it reads: each shift tried in turn, and each suffix
+    /// sought in what it gives.
+    fn cloud_host_shift_by_shift(s: &str) -> Option<String> {
+        if !s.bytes().all(is_url_body_char) {
+            return None;
+        }
+        let dots = s.bytes().filter(|&b| b == b'.').count();
+        if dots == 0 || (dots < 2 && !s.contains('/')) {
+            return None;
+        }
+        let holds = |text: &str| {
+            let lower = text.to_ascii_lowercase();
+            CLOUD_HOST_SUFFIXES.iter().any(|suf| lower.contains(suf))
+        };
+        if holds(s) {
+            return None;
+        }
+        (1_u8..26).map(|k| rotate_str(s, k)).find(|r| holds(r))
+    }
+
+    #[test]
+    fn the_cloud_host_anchor_reads_as_trying_each_shift_would() {
+        let plain = [
+            "cdn.Storage.GoogleAPIs.com/x",
+            "a.b.oss-cn-hangzhou.aliyuncs.com/k",
+            "x.no-ip.org/",
+            "foo.ngrok-free.app/hook?id=1",
+            "github.com/pkg/errors.(*fundamental).Error",
+            "a.b.c.d",
+            "..../",
+            "v.pages.dev",
+            ".pages.devx/.workers.dev",
+            "media.discordapp.com.evil.duckdns.org/a",
+        ];
+        let mut seen = 0;
+        for text in plain {
+            for shift in 0_u8..26 {
+                let shifted = rotate_str(text, shift);
+                // A second host under another shift: the smaller one wins.
+                let both = format!("{shifted}/{}", rotate_str(".ddns.net", 26 - shift.min(3)));
+                // A suffix cut short at the end of the string is none.
+                let cut = shifted.get(..shifted.len() - 2).unwrap_or_default();
+                for case in [shifted.as_str(), both.as_str(), cut] {
+                    let want = cloud_host_shift_by_shift(case);
+                    assert_eq!(try_cloud_host_anchor(case), want, "{case}");
+                    seen += usize::from(want.is_some());
+                }
+            }
+        }
+        assert!(seen > 300, "only {seen} cases decode");
     }
 }

@@ -6,6 +6,7 @@
 //! - `eval(String.fromCharCode(...))`
 //! - `eval("...".split("").reverse().join(""))`
 //! - `eval(rot([...].map(c => String.fromCharCode(c)).join(""), n))`
+//! - pages written through a rotating substitution alphabet
 
 use crate::script::detect::ScriptLanguage;
 use regex::Regex;
@@ -57,6 +58,7 @@ pub(super) fn extract_obfuscated_payloads(source: &str) -> Vec<DeobfuscationResu
     let mut results = Vec::new();
 
     results.extend(super::javascript_permutation::extract(source));
+    results.extend(super::javascript_rotating::extract(source));
     results.extend(super::decode_captures(
         source,
         &[&EVAL_ATOB_RE, &EVAL_BUFFER_B64_RE],

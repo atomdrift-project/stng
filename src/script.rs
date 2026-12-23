@@ -9,6 +9,7 @@ pub(crate) mod decode_chain;
 mod detect;
 mod javascript;
 mod javascript_permutation;
+mod javascript_rotating;
 mod php;
 mod powershell;
 mod python;
@@ -148,7 +149,10 @@ fn deobfuscate(data: &[u8]) -> Vec<DeobfuscationResult> {
             ScriptLanguage::Php => php::extract_obfuscated_payloads(&current_text),
             ScriptLanguage::PowerShell => powershell::extract_obfuscated_payloads(&current_text),
             // Not produced by detection, or handled by AST-based unpackers.
-            ScriptLanguage::Batch | ScriptLanguage::VbScript | ScriptLanguage::Lua => Vec::new(),
+            ScriptLanguage::Batch
+            | ScriptLanguage::VbScript
+            | ScriptLanguage::Lua
+            | ScriptLanguage::Html => Vec::new(),
         };
 
         if results.is_empty() {

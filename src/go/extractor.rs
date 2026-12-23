@@ -559,6 +559,76 @@ fn extract_varint_prefixed_strings(
     results
 }
 
+/// The longest funcnametab entry taken. Entries are Go function or type
+/// names, and a full name carries its module path:
+/// `github.com/org/repo/internal/pkg.Func` is routinely past 80 characters,
+/// and a generic instantiation spells its type shape in full. A rejected
+/// entry also breaks the 3-in-a-row run around it, so too low a cap loses
+/// whole stretches of packages. 1,024 keeps all but a few dozen names of a
+/// 75 MB Go binary (longest 1,139); the alphabet and 3-in-a-row gates, not
+/// the length, keep packed-pool runs out.
+const MAX_ENTRY_LEN: usize = 1024;
+
+/// The funcnametab or filetab entry at `pos`, with where the next one
+/// starts: a Go-symbol-like token and the NUL that ends it.
+fn name_entry_at(data: &[u8], pos: usize) -> Option<(usize, &[u8])> {
+    // Spaces and punctuation outside the function-name alphabet keep
+    // packed-pool runs from masquerading as funcnametab entries. `{ } ; :`
+    // appear in generic instantiations
+    // (`pkg.F[go.shape.interface { Open([]uint8) error; Size() int }]`).
+    let in_name = |b: u8| {
+        b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'_' | b'.'
+                    | b'/'
+                    | b'*'
+                    | b'['
+                    | b']'
+                    | b'('
+                    | b')'
+                    | b'-'
+                    | b','
+                    | b' '
+                    | b'{'
+                    | b'}'
+                    | b';'
+                    | b':'
+            )
+    };
+    // A filetab source path may also hold a module-cache version
+    // (`@v1.2.3`, `+incompatible`), `!`-escaped capitals and `~`.
+    let in_path_only = |b: u8| matches!(b, b'@' | b'+' | b'!' | b'~');
+    // An entry runs to the first byte neither alphabet holds, which is its
+    // NUL or it is no entry. Most of a pclntab is tables, where that byte
+    // is the first or the second: seeking the NUL from every byte of them
+    // read the same stretch again and again. An entry is at most
+    // MAX_ENTRY_LEN bytes, so nothing is read past that.
+    let window = data.get(pos..)?;
+    let window = window.get(..=MAX_ENTRY_LEN).unwrap_or(window);
+    let len = window
+        .iter()
+        .position(|&b| !in_name(b) && !in_path_only(b))?;
+    let bytes = window.get(..len)?;
+    if window.get(len) != Some(&0) {
+        return None;
+    }
+    // filetab entries name Go or assembly sources.
+    let source = bytes.ends_with(b".go") || bytes.ends_with(b".s");
+    let valid_body = source || !bytes.iter().any(|&b| in_path_only(b));
+    // A source path may be absolute, when the build did not trim it
+    // (`/opt/homebrew/.../escape.go`, `/root/go/...`).
+    let starts_ok = match bytes {
+        [b'/', next, ..] => source && (next.is_ascii_alphanumeric() || *next == b'_'),
+        [first, ..] => matches!(
+            first,
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'*' | b'[' | b'(' | b'.'
+        ),
+        [] => false,
+    };
+    (valid_body && starts_ok).then_some((pos + len + 1, bytes))
+}
+
 /// Extract null-terminated printable strings from a `.rdata`-style region.
 ///
 /// Go's `pclntab` funcnametab and filetab store entries as
@@ -575,78 +645,6 @@ fn extract_null_separated_strings(
     section_data_offset: u64,
     min_length: usize,
 ) -> Vec<ExtractedString> {
-    // Funcnametab entries are Go function or type names, and a full name
-    // carries its module path: `github.com/org/repo/internal/pkg.Func` is
-    // routinely past 80 characters, and a generic instantiation spells its
-    // type shape in full. A rejected entry also breaks the 3-in-a-row run
-    // around it, so too low a cap loses whole stretches of packages. 1,024
-    // keeps all but a few dozen names of a 75 MB Go binary (longest 1,139);
-    // the alphabet and 3-in-a-row gates, not the length, keep packed-pool
-    // runs out.
-    const MAX_ENTRY_LEN: usize = 1024;
-
-    fn entry_at(data: &[u8], pos: usize) -> Option<(usize, &[u8])> {
-        // An entry is at most MAX_ENTRY_LEN bytes before its NUL, so only scan
-        // that far for the terminator. On NUL-sparse pclntab pc-tables the
-        // terminator can be thousands of bytes away; scanning the whole gap
-        // from every starting byte makes the outer loop O(n²). Capping the
-        // probe is exact — a NUL beyond the window would yield an over-long
-        // entry that the length check below rejects anyway.
-        let window = data.get(pos..)?;
-        let limit = (MAX_ENTRY_LEN + 1).min(window.len());
-        let nul = pos + memchr::memchr(0, &window[..limit])?;
-        let bytes = &data[pos..nul];
-        if bytes.is_empty() || bytes.len() > MAX_ENTRY_LEN {
-            return None;
-        }
-        // Reject anything that isn't strictly a Go-symbol-like token.
-        // Spaces and punctuation outside the function-name alphabet break
-        // packed-pool runs from masquerading as funcnametab entries.
-        // `{ } ; :` appear in generic instantiations
-        // (`pkg.F[go.shape.interface { Open([]uint8) error; Size() int }]`).
-        // filetab entries name Go or assembly sources.
-        let source = bytes.ends_with(b".go") || bytes.ends_with(b".s");
-        let valid_body = bytes.iter().all(|&b| {
-            b.is_ascii_alphanumeric()
-                || matches!(
-                    b,
-                    b'_' | b'.'
-                        | b'/'
-                        | b'*'
-                        | b'['
-                        | b']'
-                        | b'('
-                        | b')'
-                        | b'-'
-                        | b','
-                        | b' '
-                        | b'{'
-                        | b'}'
-                        | b';'
-                        | b':'
-                )
-                // A filetab source path may also hold a module-cache
-                // version (`@v1.2.3`, `+incompatible`), `!`-escaped
-                // capitals and `~`.
-                || (source && matches!(b, b'@' | b'+' | b'!' | b'~'))
-        });
-        // A source path may be absolute, when the build did not trim it
-        // (`/opt/homebrew/.../escape.go`, `/root/go/...`).
-        let starts_ok = match bytes {
-            [b'/', next, ..] => source && (next.is_ascii_alphanumeric() || *next == b'_'),
-            [first, ..] => matches!(
-                first,
-                b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'*' | b'[' | b'(' | b'.'
-            ),
-            [] => false,
-        };
-        if valid_body && starts_ok {
-            Some((nul + 1, bytes))
-        } else {
-            None
-        }
-    }
-
     let mut results = Vec::new();
     let mut i = 0;
     while i < data.len() {
@@ -661,7 +659,7 @@ fn extract_null_separated_strings(
         }
         let mut entries: Vec<(usize, &[u8])> = Vec::new();
         let mut cursor = i;
-        while let Some((next, bytes)) = entry_at(data, cursor) {
+        while let Some((next, bytes)) = name_entry_at(data, cursor) {
             entries.push((cursor, bytes));
             cursor = next;
         }
@@ -683,8 +681,8 @@ fn extract_null_separated_strings(
 #[cfg(test)]
 mod tests {
     use super::{
-        extract_null_separated_strings, extract_packed_rodata_literals,
-        extract_varint_prefixed_strings,
+        MAX_ENTRY_LEN, extract_null_separated_strings, extract_packed_rodata_literals,
+        extract_varint_prefixed_strings, name_entry_at,
     };
     use crate::types::{StringKind, StringMethod};
 
@@ -790,5 +788,63 @@ mod tests {
         assert_eq!(found.method, StringMethod::Heuristic);
         assert!(found.value.contains("id.json"));
         assert!(!found.value.contains("b3312d04f"));
+    }
+
+    /// An entry as it reads: the bytes up to the next NUL, then whether they
+    /// are a name or a source path.
+    fn entry_to_its_nul(data: &[u8], pos: usize) -> Option<(usize, &[u8])> {
+        let window = data.get(pos..)?;
+        let limit = (MAX_ENTRY_LEN + 1).min(window.len());
+        let nul = pos + memchr::memchr(0, &window[..limit])?;
+        let bytes = &data[pos..nul];
+        let source = bytes.ends_with(b".go") || bytes.ends_with(b".s");
+        let valid_body = bytes.iter().all(|&b| {
+            b.is_ascii_alphanumeric()
+                || b"_./*[]()-, {};:".contains(&b)
+                || (source && b"@+!~".contains(&b))
+        });
+        let starts_ok = match bytes {
+            [b'/', next, ..] => source && (next.is_ascii_alphanumeric() || *next == b'_'),
+            [first, ..] => first.is_ascii_alphabetic() || b"_*[(.".contains(first),
+            [] => false,
+        };
+        (valid_body && starts_ok).then_some((nul + 1, bytes))
+    }
+
+    #[test]
+    fn a_name_entry_reads_as_its_bytes_up_to_the_nul_would() {
+        let mut seed = 3_u64;
+        let mut pick = |from: &[&[u8]]| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            from[(seed >> 33) as usize % from.len()].to_vec()
+        };
+        let pieces: [&[u8]; 14] = [
+            b"\0", b"\0", b"a", b"B", b"/", b".go", b".s", b"@", b"~", b"(*T).m", b" ", b"\x01",
+            b"\xff", b"_x9",
+        ];
+        let mut entries = 0;
+        for _ in 0..300 {
+            let data: Vec<u8> = (0..24).flat_map(|_| pick(&pieces)).collect();
+            for pos in 0..=data.len() {
+                let want = entry_to_its_nul(&data, pos);
+                assert_eq!(
+                    name_entry_at(&data, pos),
+                    want,
+                    "{pos} in {}",
+                    data.escape_ascii()
+                );
+                entries += usize::from(want.is_some());
+            }
+        }
+        assert!(entries > 2000, "only {entries} entries");
+        // At the length limit, and a byte past it.
+        for len in [MAX_ENTRY_LEN - 1, MAX_ENTRY_LEN, MAX_ENTRY_LEN + 1] {
+            let mut data = vec![b'a'; len];
+            data.push(0);
+            assert_eq!(name_entry_at(&data, 0), entry_to_its_nul(&data, 0), "{len}");
+            assert_eq!(name_entry_at(&data, 0).is_some(), len <= MAX_ENTRY_LEN);
+        }
     }
 }
