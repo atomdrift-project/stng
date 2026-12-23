@@ -145,6 +145,7 @@ pub(super) fn scan<'d>(
         strings.extend(xor::pe_decoder::extract(pe, data, min_length));
         strings.extend(xor::replay::extract(pe, data, min_length));
         strings.extend(xor::stack_key::extract(pe, data, min_length));
+        strings.extend(xor::routine::extract_pe(pe, data, min_length));
     }
 
     // Recover imports/exports from the PE directories — names behind RVA

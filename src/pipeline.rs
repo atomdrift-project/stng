@@ -107,6 +107,9 @@ fn scan_unknown(data: &[u8], opts: &ExtractOptions) -> Scan {
             fragments: None,
         });
     }
+    if !opts.is_cancelled() {
+        strings.extend(crate::decoders::decode_nsis_calls(data));
+    }
     // Machine 0: no format, so no architecture to exclude.
     strings.extend(scan_binary_ips(data, min_length, 0, None, None));
     // No format, so no architecture: x86-64 is the likeliest code.

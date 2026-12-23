@@ -103,6 +103,9 @@ pub(super) fn scan<'d>(
             &code,
             crate::x86::bits_elf(elf.header.e_machine),
         ));
+        if opts.xor_scans() && !opts.is_cancelled() {
+            strings.extend(crate::xor::routine::extract_elf(elf, scan_data, min_length));
+        }
     }
 
     if !opts.caller_provides_symbols {

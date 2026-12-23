@@ -7,10 +7,12 @@
 mod incremental;
 mod repeating;
 mod rolling;
+mod summed;
 
 pub(crate) use incremental::extract_incremental_xor_strings;
 use repeating::repeating_key_candidates;
 pub(crate) use rolling::extract_rolling_xor_with_known_plaintext;
+pub(crate) use summed::extract_summed_xor_strings;
 
 use super::SKIP_XOR_KEYS;
 use super::classify::{Verdict, classify_xor_string, clean_url_trailing_garbage};

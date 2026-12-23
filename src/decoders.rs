@@ -7,6 +7,7 @@ mod base64_text;
 mod caesar;
 mod embedded;
 mod keystream;
+mod nsis_calls;
 mod single_xor;
 
 use crate::{ExtractedString, StringKind, StringMethod};
@@ -16,6 +17,7 @@ pub(crate) use caesar::decode_caesar_strings;
 use data_encoding::{BASE32, BASE32_NOPAD};
 pub(crate) use embedded::{extract_embedded_base64, extract_embedded_hex};
 pub(crate) use keystream::decode_keystream_strings;
+pub(crate) use nsis_calls::decode_nsis_calls;
 use rayon::prelude::*;
 
 /// Minimum length for base64 strings to attempt decoding.

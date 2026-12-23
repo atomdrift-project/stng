@@ -19,6 +19,7 @@ pub(crate) mod pe_decoder;
 pub(crate) mod pointer;
 pub(crate) mod repeating_pe;
 pub(crate) mod replay;
+pub(crate) mod routine;
 mod scan;
 pub(crate) mod stack_key;
 mod validate;
@@ -30,6 +31,7 @@ pub(crate) use self::expand::extract_xor_strings;
 pub use self::repeating_pe::{RepeatingXorKey, recover_repeating_xor_pe};
 pub(crate) use self::scan::DOS_STUB;
 pub(crate) use self::scan::extract_incremental_xor_strings;
+pub(crate) use self::scan::extract_summed_xor_strings;
 pub(crate) use self::scan::single_byte_region_strings;
 pub(crate) use self::scan::{
     extract_custom_xor_strings_with_hints, extract_rolling_xor_with_known_plaintext,

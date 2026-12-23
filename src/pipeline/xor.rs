@@ -275,6 +275,7 @@ pub(crate) fn apply_xor_scan(
         let inc_results =
             xor::extract_incremental_xor_strings(data, opts.xor_min_length, excluded_ranges);
         strings.extend(inc_results);
+        strings.extend(xor::extract_summed_xor_strings(data, excluded_ranges));
     }
 
     xor::report_kinds(&mut strings[first_added..]);
