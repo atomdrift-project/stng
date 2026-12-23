@@ -17,11 +17,22 @@
 //!   each byte.
 //! - [`byte_stores`]: x86 PE, a string stored byte by byte under a single key
 //!   that its masked terminator gives away.
+//! - [`affine`]: 32-bit PE, a key that grows by a constant with each byte.
 //!
-//! Each begins with a search for the key step, so a file without one costs a
-//! pass over its code. Nothing is executed.
+//! Two pass a key the code does not show beside the text, but one whose
+//! pattern in the data gives it away:
+//!
+//! - [`position`]: UTF-16 text under the multiples of a 16-bit key.
+//! - [`indexed_key`]: UTF-16 registry paths under a 16-byte key mixed with the
+//!   index.
+//!
+//! Each begins with a search for the key step, or for that pattern, so a file
+//! without one costs a pass over its code or its data. Nothing is executed.
 
+mod affine;
 mod byte_stores;
+mod indexed_key;
+mod position;
 mod rotate;
 mod table;
 mod unrolled;
@@ -121,8 +132,13 @@ pub(crate) fn extract_pe(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Ext
     use goblin::pe::header::{COFF_MACHINE_X86, COFF_MACHINE_X86_64};
     let image = Image::from_pe(pe, data);
     let mut found = byte_stores::extract(&image);
+    found.extend(position::extract(&image));
+    found.extend(indexed_key::extract(&image));
     match pe.header.coff_header.machine {
-        COFF_MACHINE_X86 => found.extend(weyl::extract(&image)),
+        COFF_MACHINE_X86 => {
+            found.extend(weyl::extract(&image));
+            found.extend(affine::extract(&image, pe.image_base));
+        }
         COFF_MACHINE_X86_64 => {
             found.extend(rotate::extract(&image));
             found.extend(unrolled::extract(&image));

@@ -425,3 +425,166 @@ mod unrolled_steps {
         assert!(values(&image("/bin/sh", (0..64).filter(|&i| i != 3))).is_empty());
     }
 }
+
+mod positioned {
+    use super::*;
+
+    fn encode(text: &str, key: u16) -> Vec<u8> {
+        (1_u16..)
+            .zip(text.encode_utf16().chain([0]))
+            .flat_map(|(i, unit)| (unit ^ key.wrapping_mul(i)).to_le_bytes())
+            .collect()
+    }
+
+    const TEXTS: [&str; 4] = [
+        "Cookie: __cf_mw_byp=",
+        "Login Data",
+        "Login Data For Account",
+        "Web Data",
+    ];
+
+    #[test]
+    fn every_text_is_read_under_its_own_key() {
+        for keys in [
+            [0x8071, 0xe610, 0x9c2f, 0x524e],
+            [0x0100, 0xffff, 0x7fff, 0x8000],
+        ] {
+            let mut data = vec![0xff, 0xff];
+            for (text, key) in TEXTS.iter().zip(keys) {
+                data.extend(encode(text, key));
+            }
+            assert_eq!(values(&pe(0x8664, &[0x90; 64], &data)), TEXTS, "{keys:x?}");
+        }
+    }
+
+    #[test]
+    fn plain_text_and_number_tables_are_left_alone() {
+        let mut data: Vec<u8> = TEXTS
+            .iter()
+            .flat_map(|text| text.encode_utf16().chain([0]))
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        data.extend((1_u16..200).flat_map(|i| (i * 0x123).to_le_bytes()));
+        data.extend((1_u16..60).flat_map(|i| (0x41 ^ (i * 0x201)).to_le_bytes()));
+        let found = strings(&pe(0x8664, &[0x90; 64], &data));
+        assert!(found.is_empty(), "{found:?}");
+    }
+}
+
+mod index_keyed {
+    use super::*;
+
+    const KEY: [u8; 16] = *b"\x9d\x03\x5a\xe1\x77\x20\xc4\x18\xbb\x6f\x02\xd5\x4e\x91\x33\x8a";
+    const PATH: &str = "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Exclusions\\Extensions";
+
+    fn encode(text: &str, key: [u8; 16]) -> Vec<u8> {
+        let plain = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes);
+        plain
+            .enumerate()
+            .map(|(i, byte)| byte ^ key[i % 16] ^ i as u8)
+            .collect()
+    }
+
+    #[test]
+    fn a_registry_path_gives_its_key_wherever_it_starts() {
+        for lead in 0..17 {
+            let mut data = vec![0xcc; lead];
+            data.extend(encode(PATH, KEY));
+            data.extend([0xcc; 32]);
+            assert_eq!(values(&pe(0x8664, &[0x90; 64], &data)), [PATH], "{lead}");
+        }
+    }
+
+    #[test]
+    fn plain_paths_and_other_texts_are_left_alone() {
+        let mut data = encode(PATH, [0; 16]);
+        data.extend(PATH.encode_utf16().flat_map(u16::to_le_bytes));
+        data.extend(encode("HARDWARE\\Policies\\Microsoft\\Windows", KEY));
+        let found = values(&pe(0x8664, &[0x90; 64], &data));
+        assert!(found.is_empty(), "{found:?}");
+    }
+}
+
+mod affine_keyed {
+    use super::*;
+
+    fn encode(text: &str, key: impl Fn(u8) -> u8) -> Vec<u8> {
+        let plain = text.bytes().chain([0]);
+        (0_u8..).zip(plain).map(|(i, byte)| byte ^ key(i)).collect()
+    }
+
+    /// `decode(cipher)` with its key on the stack, and the loop it runs.
+    fn host(text: &str, (key, mul, add): (u8, u8, u8), other_form: bool) -> Vec<u8> {
+        const CALLEE: usize = 0x200;
+        let mut code = vec![0x90; 0x300];
+        let mut call = vec![0xb9];
+        call.extend((text.len() as u32).to_le_bytes());
+        call.push(0xba);
+        call.extend((BASE + DATA_RVA).to_le_bytes());
+        call.extend([0xb8, 1, 0, 0, 0, 0xc7, 0x04, 0x24, key, 0, 0, 0, 0xe8]);
+        call.extend((CALLEE as u32 - 27).to_le_bytes());
+        code[..27].copy_from_slice(&call);
+        let step = if other_form {
+            [
+                0xb1, mul, 0x8a, 0x55, 8, 0x32, 0x14, 0x18, 0x88, 0xc8, 0x0f, 0xaf, 0xc3, 0x8d,
+                0x48, add,
+            ]
+        } else {
+            [
+                0xb0, mul, 0x8a, 0x55, 8, 0x32, 0x14, 0x0f, 0x0f, 0xaf, 0xc1, 0x83, 0xc0, add,
+                0x31, 0xc2,
+            ]
+        };
+        code[CALLEE + 50..CALLEE + 66].copy_from_slice(&step);
+        let data = encode(text, |i| key ^ i.wrapping_mul(mul).wrapping_add(add));
+        pe(0x14c, &code, &data)
+    }
+
+    /// A length and a pointer pushed after the key's start and step are set.
+    fn command(text: &str, (mul, n): (u8, u8)) -> Vec<u8> {
+        let mut code = vec![
+            0xbb, mul, 0, 0, 0, 0x8d, 0x85, 0, 0xff, 0xff, 0xff, 0x8d, 0x7b, n, 0xbe, 0, 0, 0, 0,
+        ];
+        code.extend([0x90; 40]);
+        code.extend([0x53, 0x57, 0x68]);
+        code.extend((text.len() as u32 + 1).to_le_bytes());
+        code.push(0x68);
+        code.extend((BASE + DATA_RVA).to_le_bytes());
+        code.extend([0x56, 0xe8, 0, 0, 0, 0, 0x83, 0xc4, 0x14]);
+        let add = mul.wrapping_add(n);
+        let data = encode(text, |i| {
+            i.wrapping_mul(mul).wrapping_add(add).wrapping_add(i % 2)
+        });
+        pe(0x14c, &code, &data)
+    }
+
+    const RULE: &str =
+        "netsh advfirewall firewall add rule name=\"x\" dir=in action=allow program=\"%s\"";
+
+    #[test]
+    fn a_key_argument_and_the_loop_give_the_host() {
+        for key in [(0x5c, 0x1d, 0x33), (0, 1, 0), (0xff, 0xfb, 0x80)] {
+            for other_form in [false, true] {
+                let found = values(&host("panel.example.top", key, other_form));
+                assert_eq!(found, ["panel.example.top"], "{key:x?} {other_form}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_and_a_step_before_the_call_give_the_command() {
+        for key in [(0xc8, 0x1c), (3, 0xf0)] {
+            assert_eq!(values(&command(RULE, key)), [RULE], "{key:x?}");
+        }
+    }
+
+    #[test]
+    fn a_missing_loop_or_setup_yields_nothing() {
+        let mut no_loop = host("panel.example.top", (0x5c, 0x1d, 0x33), false);
+        no_loop[TEXT + 0x200 + 50] = 0x90;
+        assert!(values(&no_loop).is_empty());
+        let mut no_setup = command(RULE, (0xc8, 0x1c));
+        no_setup[TEXT] = 0x90;
+        assert!(values(&no_setup).is_empty());
+    }
+}
