@@ -257,6 +257,18 @@ pub(super) fn decode_base64_string(
 
     let decoded = decode_base64_bytes(s.value.trim())?;
 
+    // Text under one key byte: the bytes as they are are noise.
+    if let Some(value) = super::single_xor::xored_text(&decoded) {
+        return Some(ExtractedString {
+            kind: crate::classify_string(&value),
+            value,
+            data_offset: s.data_offset,
+            data_len: s.contiguous_source_len(),
+            method: StringMethod::Base64KeystreamDecode,
+            ..Default::default()
+        });
+    }
+
     let (decoded_str, validated_payload) = base64_payload_to_text(decoded, budget)?;
 
     // Reject if decoded string is too short or just whitespace

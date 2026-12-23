@@ -358,8 +358,9 @@ pub enum StringMethod {
     CfmlDecode,
     /// Found via Go pclntab (program counter line table) symbol extraction
     PclntabSymbol,
-    /// Found via base64 decoding then XOR with a keystream shared by a whole
-    /// table of strings (see `decoders::keystream`)
+    /// Found via base64 decoding then XOR: with a keystream shared by a whole
+    /// table of strings (see `decoders::keystream`), or with one key byte
+    /// (see `decoders::single_xor`)
     Base64KeystreamDecode,
 }
 

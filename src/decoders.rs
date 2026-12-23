@@ -7,6 +7,7 @@ mod base64_text;
 mod caesar;
 mod embedded;
 mod keystream;
+mod single_xor;
 
 use crate::{ExtractedString, StringKind, StringMethod};
 pub(crate) use base64_text::decode_base64_strings;

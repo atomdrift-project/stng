@@ -58,11 +58,11 @@ const MAX_KEY_LITERAL: usize = 4096;
 /// must show over its undecoded bytes.
 const MIN_GAIN: f32 = 0.5;
 /// Mean per-byte log-likelihood below which an entry is still noise.
-const MIN_TEXT_LL: f32 = -4.5;
+pub(super) const MIN_TEXT_LL: f32 = -4.5;
 
 /// Words common in the strings malware hides: paths, errors, protocols,
 /// targets. Lowercase; matched against lowercased output.
-const VOCABULARY: &[&[u8]] = &[
+pub(super) const VOCABULARY: &[&[u8]] = &[
     b"error", b"fail", b"http", b"librar", b"/usr/", b"%@", b".com", b"select", b"insert",
     b"passw", b"found", b"invalid", b"user", b"file", b"data", b"path", b"open", b"the ", b"not ",
     b"applica", b"support", b"/bin/", b"/tmp/", b"chrome", b"safari", b"firefox", b".app",
@@ -73,7 +73,7 @@ const VOCABULARY: &[&[u8]] = &[
 /// Natural-log unigram probabilities of English prose plus code and paths.
 /// Uppercase is a quarter as likely as lowercase; bytes outside printable
 /// ASCII are near-impossible.
-static WEIGHTS: LazyLock<[f32; 256]> = LazyLock::new(|| {
+pub(super) static WEIGHTS: LazyLock<[f32; 256]> = LazyLock::new(|| {
     const LETTERS: &[(u8, f32)] = &[
         (b'e', 10.0),
         (b't', 7.5),

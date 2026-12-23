@@ -134,6 +134,18 @@ pub(crate) fn extract_embedded_base64(strings: &[ExtractedString]) -> Vec<Extrac
                 }
 
                 if let Some(decoded) = decode_base64_bytes(b64_str) {
+                    // Text under one key byte: the bytes as they are are noise.
+                    if let Some(text) = super::single_xor::xored_text(&decoded) {
+                        local.push(ExtractedString {
+                            kind: crate::classify_string(&text),
+                            value: text,
+                            data_offset: s.data_offset + b64_match.start() as u64,
+                            data_len: u32::try_from(b64_str.len()).unwrap_or(u32::MAX),
+                            method: StringMethod::Base64KeystreamDecode,
+                            ..Default::default()
+                        });
+                        continue;
+                    }
                     // Base64 can wrap binary zlib data. Inflate before asking
                     // for text, just as the sample's runtime decoder does.
                     if let Some((decoded_str, _)) = base64_payload_to_text(decoded, &budget) {
