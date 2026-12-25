@@ -319,6 +319,17 @@ where
 
             let bytes = &blob[offset..end];
 
+            // A structure spanning a NUL is a byte slice of C strings (Go's
+            // file table is one), not a string; the raw scan and the
+            // pclntab report its pieces. Asked first: a pointer and a
+            // length that only look like a string header often span
+            // megabytes, where the search stops at the first NUL and the
+            // count below reads every byte. In a 148 MB Go binary the count
+            // was 3.4 CPU-seconds, 4% of the whole scan.
+            if memchr::memchr(0, bytes).is_some() {
+                return None;
+            }
+
             // Fast ASCII printability check before UTF-8 validation
             let printable_count = bytes
                 .iter()
@@ -326,13 +337,6 @@ where
                 .count();
 
             if printable_count * 2 < bytes.len() {
-                return None;
-            }
-
-            // A structure spanning a NUL is a byte slice of C strings (Go's
-            // file table is one), not a string; the raw scan and the
-            // pclntab report its pieces.
-            if bytes.contains(&0) {
                 return None;
             }
             let string = std::str::from_utf8(bytes).ok()?;

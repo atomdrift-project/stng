@@ -589,10 +589,23 @@ pub(super) fn is_base85(s: &str) -> bool {
         return false;
     }
 
+    // Nine characters in ten must be base85's, and a space is not one: most
+    // prose and source lines fail on that count alone. Counting them first,
+    // in a loop that compiles to vector code, spares those strings the pass
+    // below with its dozen signals a byte, which was 0.9% of the CPU of an
+    // APK scan. Every other rejection below is also a plain `false`, so the
+    // order they are tried in cannot change the answer.
+    let valid_count = s
+        .bytes()
+        .filter(|b| matches!(b, b'!'..=b'u' | b'z'))
+        .count();
+    if valid_count * 10 < s.len() * 9 {
+        return false;
+    }
+
     // Single pass: validate base85 charset AND collect rejection signals.
     // This avoids separate .contains() scans over the same string data.
     let bytes = s.as_bytes();
-    let mut valid_count = 0;
     let mut has_lowercase = false;
     let mut is_env_var_like = true;
     let mut seen_chars = 0u128;
@@ -604,7 +617,6 @@ pub(super) fn is_base85(s: &str) -> bool {
 
     for &b in bytes {
         if matches!(b, b'!'..=b'u' | b'z') {
-            valid_count += 1;
             // Every base85 character is below 128.
             seen_chars |= 1u128 << b;
         }
@@ -667,11 +679,6 @@ pub(super) fn is_base85(s: &str) -> bool {
             return false;
         }
         // Still need to validate by decoding - fall through
-    }
-
-    // For shorter strings, use moderate threshold
-    if valid_count * 10 < len * 9 {
-        return false;
     }
 
     // Must have good character distribution (at least 8 unique chars)

@@ -196,10 +196,9 @@ const SHELL_CMD_PREFIXES: &[&str] = &[
     "regsvr32 /",
 ];
 
-/// Gate for the [`is_shell_command`] prefix probe. A command match needs one of
-/// `SHELL_CMD_PREFIXES` as a substring (via `starts_with` or a space-preceded
-/// `find`), so if this single scan finds none, the ~40 per-prefix searches can
-/// be skipped entirely — the common case for binary symbol-table strings.
+/// Every occurrence of every one of `SHELL_CMD_PREFIXES`, for the
+/// [`is_shell_command`] prefix probe: pattern `i` is prefix `i`. Standard
+/// match semantics, which an overlapping search needs.
 static SHELL_CMD_PREFIX_AC: LazyLock<AhoCorasick> =
     LazyLock::new(|| AhoCorasick::new(SHELL_CMD_PREFIXES).unwrap_or_else(crate::invalid_pattern));
 
@@ -453,13 +452,24 @@ pub(super) fn is_applescript(s: &str) -> bool {
 
     // "set " only if it appears at word boundaries and is followed by assignment.
     let bytes = s.as_bytes();
-    let has_set = bytes
-        .get(..4)
-        .is_some_and(|p| p.eq_ignore_ascii_case(b"set "))
-        || contains_ignore_ascii_case(bytes, b"\nset ")
-        || contains_ignore_ascii_case(bytes, b"\tset ")
-        || contains_ignore_ascii_case(bytes, b" set ");
-    has_set && (contains_ignore_ascii_case(bytes, b" to ") || s.contains('='))
+    has_set_word(bytes) && (contains_ignore_ascii_case(bytes, b" to ") || s.contains('='))
+}
+
+/// Whether `set ` (in any case) starts `bytes` or follows a newline, tab or
+/// space in them.
+///
+/// Every occurrence ends in a space, so only the bytes before each space are
+/// compared. Three case-insensitive searches of the whole string, one for
+/// each separator, found the same occurrences at 0.4% of the CPU of an APK
+/// scan: nearly every line of source reaches this check.
+fn has_set_word(bytes: &[u8]) -> bool {
+    memchr::memchr_iter(b' ', bytes).any(|space| {
+        let Some(word) = space.checked_sub(3).and_then(|at| bytes.get(at..space)) else {
+            return false;
+        };
+        word.eq_ignore_ascii_case(b"set")
+            && (space == 3 || matches!(bytes.get(space - 4), Some(b'\n' | b'\t' | b' ')))
+    })
 }
 
 /// Strings that cannot be shell commands: no shell punctuation, error
@@ -640,21 +650,31 @@ pub(super) fn is_shell_command(s: &str) -> bool {
         }
     }
 
-    // Common command prefixes with arguments (see SHELL_CMD_PREFIXES). One
-    // Aho-Corasick scan gates the per-prefix probe loop: if no command token
-    // appears anywhere, neither `starts_with` nor the space-preceded `find` can
-    // match, so the ~40 substring searches are skipped — the common case for
-    // symbol-table strings.
-    SHELL_CMD_PREFIX_AC.is_match(s)
-        && SHELL_CMD_PREFIXES.iter().any(|&prefix| {
-            s.match_indices(prefix).any(|(at, _)| {
-                // "service restart" is a command; "service provider" is prose.
-                let verbs = ["start", "stop", "restart", "status", "enable", "disable"];
-                in_command_position(&s[..at])
-                    && (prefix != "service "
-                        || verbs.iter().any(|v| s[at + prefix.len()..].starts_with(v)))
-            })
+    // Common command prefixes with arguments (see SHELL_CMD_PREFIXES), each
+    // wherever it occurs. One overlapping Aho-Corasick scan reports every
+    // occurrence of every prefix. A search per prefix found the same ones,
+    // but ran all 62 searches on any string holding one of them, and prose
+    // and source lines do (`sh ` ends "push ", `cp ` ends "tcp "): that was
+    // half of this function's time, 0.7% of the CPU of an APK scan.
+    shell_prefix_occurrences(s).any(|(prefix, at)| command_at(s, prefix, at))
+}
+
+/// Every occurrence in `s` of one of `SHELL_CMD_PREFIXES`, with where it starts.
+fn shell_prefix_occurrences(s: &str) -> impl Iterator<Item = (&'static str, usize)> + '_ {
+    SHELL_CMD_PREFIX_AC
+        .find_overlapping_iter(s)
+        .filter_map(|found| {
+            let prefix = SHELL_CMD_PREFIXES.get(found.pattern().as_usize())?;
+            Some((*prefix, found.start()))
         })
+}
+
+/// Whether the command `prefix` at `at` in `s` is where a shell would run it.
+fn command_at(s: &str, prefix: &str, at: usize) -> bool {
+    // "service restart" is a command; "service provider" is prose.
+    let verbs = ["start", "stop", "restart", "status", "enable", "disable"];
+    in_command_position(&s[..at])
+        && (prefix != "service " || verbs.iter().any(|v| s[at + prefix.len()..].starts_with(v)))
 }
 
 /// Whether a word after `before` is where a shell reads a command name: the
@@ -672,6 +692,107 @@ fn in_command_position(before: &str) -> bool {
                 head.is_empty() || head.ends_with([' ', '\t', ';', '|', '&', '('])
             })
         })
+}
+
+#[cfg(test)]
+mod applescript_tests {
+    use super::{contains_ignore_ascii_case, has_set_word};
+
+    /// The `set` probe as it was: the start of the string, then a search of
+    /// all of it for each separator.
+    fn set_word_by_searches(bytes: &[u8]) -> bool {
+        bytes
+            .get(..4)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"set "))
+            || contains_ignore_ascii_case(bytes, b"\nset ")
+            || contains_ignore_ascii_case(bytes, b"\tset ")
+            || contains_ignore_ascii_case(bytes, b" set ")
+    }
+
+    #[test]
+    fn set_is_found_where_three_searches_found_it() {
+        let pieces = [
+            "", " ", "  ", "\n", "\t", "x", "set", "SET", "sEt", "set ", "Set\t", "reset ", "se",
+            "t ", "é", "=",
+        ];
+        let mut found = 0;
+        let mut cases = 0;
+        for a in pieces {
+            for b in pieces {
+                for c in pieces {
+                    for d in pieces {
+                        let s = format!("{a}{b}{c}{d}");
+                        let want = set_word_by_searches(s.as_bytes());
+                        assert_eq!(has_set_word(s.as_bytes()), want, "{s:?}");
+                        found += usize::from(want);
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert!(found > 1000 && found < cases - 1000, "{found} of {cases}");
+    }
+}
+
+#[cfg(test)]
+mod shell_prefix_tests {
+    use super::{SHELL_CMD_PREFIXES, command_at, is_shell_command, shell_prefix_occurrences};
+
+    /// The prefix probe as it was before one overlapping scan replaced it: a
+    /// search for each prefix in turn.
+    fn probe_prefix_by_prefix(s: &str) -> bool {
+        SHELL_CMD_PREFIXES.iter().any(|&prefix| {
+            s.match_indices(prefix)
+                .any(|(at, _)| command_at(s, prefix, at))
+        })
+    }
+
+    fn probe(s: &str) -> bool {
+        shell_prefix_occurrences(s).any(|(prefix, at)| command_at(s, prefix, at))
+    }
+
+    /// `match_indices` skips an occurrence that overlaps the one before it;
+    /// the overlapping scan does not. No prefix can overlap itself (none has
+    /// a proper suffix that is also its prefix), so the two see the same
+    /// occurrences. A new prefix that could must not be added unnoticed.
+    #[test]
+    fn no_prefix_overlaps_itself() {
+        for prefix in SHELL_CMD_PREFIXES {
+            for border in 1..prefix.len() {
+                assert!(
+                    !prefix.ends_with(&prefix[..border]),
+                    "{prefix:?} overlaps itself by {border}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_scan_finds_what_a_search_per_prefix_did() {
+        let words = [
+            "", " ", "; ", "| ", "&& ", "sudo ", "then ", "the ", "push ", "x", "\"", "(", "\n",
+            "start", "status", "provider", "-c", "/tmp/a", "tcp ", "ssh ", "ééé ",
+        ];
+        let mut cases = 0;
+        let mut commands = 0;
+        for before in words {
+            for prefix in SHELL_CMD_PREFIXES {
+                for after in words {
+                    for tail in ["", "sh ", "rm -rf /", "service stop"] {
+                        let s = format!("{before}{prefix}{after}{tail}");
+                        assert_eq!(probe(&s), probe_prefix_by_prefix(&s), "{s:?}");
+                        cases += 1;
+                        commands += usize::from(is_shell_command(&s));
+                    }
+                }
+            }
+        }
+        assert!(
+            commands > cases / 10,
+            "{commands} commands in {cases} cases"
+        );
+        assert!(commands < cases, "every case is a command");
+    }
 }
 
 #[cfg(test)]

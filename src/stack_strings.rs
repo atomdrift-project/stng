@@ -346,10 +346,38 @@ impl<'a> StackStringExtractor<'a> {
         }
     }
 
-    fn extract(mut self) -> Vec<ExtractedString> {
-        let mut results = Vec::new();
+    fn extract(self) -> Vec<ExtractedString> {
+        // The chains pass and the sweep each decode all of `data` and share
+        // nothing, so input worth splitting gets them side by side: one
+        // after the other they held one thread for 0.3 s over the code of a
+        // 148 MB Go binary.
+        let chains = Self::new(
+            self.data,
+            self.min_length,
+            self.full_data,
+            self.section_vma,
+            self.image_base,
+            self.bits,
+        );
+        let (bits, code_len) = (self.bits, self.data.len());
+        let (mut results, swept) = crate::par::join(
+            code_len,
+            move || chains.extract_strcat_chains(),
+            move || self.sweep(),
+        );
+        results.extend(swept);
+        tracing::trace!(
+            bits,
+            code_len,
+            strings = results.len(),
+            "stack strings recovered"
+        );
+        results
+    }
 
-        results.extend(self.extract_strcat_chains());
+    /// The strings written a store at a time, by one pass over the code.
+    fn sweep(mut self) -> Vec<ExtractedString> {
+        let mut results = Vec::new();
 
         let mut decoder =
             Decoder::with_ip(self.bits, self.data, self.section_vma, DecoderOptions::NONE);
@@ -480,12 +508,6 @@ impl<'a> StackStringExtractor<'a> {
         }
 
         results.extend(self.finalize_writes());
-        tracing::trace!(
-            bits = self.bits,
-            code_len = self.data.len(),
-            strings = results.len(),
-            "stack strings recovered"
-        );
         results
     }
 

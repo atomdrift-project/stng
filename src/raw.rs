@@ -26,8 +26,8 @@ pub(crate) fn extract_raw_strings(
 /// [`extract_raw_strings`] with the lookup sets already built, for a caller
 /// that scans many pieces of one file: the names are the file's to choose,
 /// and rebuilding their set for every section is quadratic in sections.
-pub(crate) fn scan_raw_strings(
-    data: &[u8],
+pub(crate) fn scan_raw_strings<'d>(
+    data: &'d [u8],
     context: PrintableRunContext<'_>,
 ) -> Vec<ExtractedString> {
     let PrintableRunContext {
@@ -35,36 +35,51 @@ pub(crate) fn scan_raw_strings(
         skip_ranges,
         ..
     } = context;
-
-    // The two scan strategies are independent full passes over `data`, so run
-    // them concurrently. Each keeps its own dedup set; in the merge below
-    // Strategy 1 wins ties, and Strategy 2 contributes only values Strategy 1
-    // did not find.
-    let ((mut strings, seen1), strings2) = crate::par::join(
-        data.len(),
-        || {
-            // Strategy 1: Null-terminated strings
-            let mut strings = Vec::new();
-            let mut seen: HashSet<String> = HashSet::new();
-            let mut strat1_runs = Vec::new();
-            for run in null_terminated_runs(data, min_length) {
-                if skip_ranges.contains(run.start) {
-                    continue;
-                }
-                strat1_runs.push((run.start, &data[run]));
-                if strat1_runs.len() >= RUN_BATCH {
-                    classify_runs(&mut strat1_runs, context, false, &mut strings, &mut seen);
-                }
+    // Strategy 1: null-terminated strings.
+    let null_terminated = |strings: &mut Vec<ExtractedString>, seen: &mut HashSet<&'d str>| {
+        let mut batch = Batch::new(context, false, None, strings, seen);
+        for run in null_terminated_runs(data, min_length) {
+            if !skip_ranges.contains(run.start) {
+                batch.offer(run.start, &data[run]);
             }
-            classify_runs(&mut strat1_runs, context, false, &mut strings, &mut seen);
+        }
+        batch.flush();
+    };
+
+    // Strategy 2 (printable runs, like traditional `strings`) catches strings
+    // that aren't null-terminated (common in JPEG, PDF). Strategy 1 wins
+    // ties, so Strategy 2 contributes only values Strategy 1 did not find.
+    if !crate::par::splits(data.len()) {
+        // Too small to split, so Strategy 2 runs second and can see what
+        // Strategy 1 kept. It skips those values before classifying them:
+        // every NUL-terminated string of a small binary is also a printable
+        // run, which would otherwise be classified a second time only to be
+        // dropped.
+        let mut strings = Vec::new();
+        let mut seen1 = HashSet::new();
+        null_terminated(&mut strings, &mut seen1);
+        printable_runs(
+            data,
+            context,
+            Some(&seen1),
+            &mut strings,
+            &mut HashSet::new(),
+        );
+        return strings;
+    }
+
+    // The two strategies are independent full passes over `data`, so run
+    // them concurrently, each with its own dedup set, and merge after.
+    let ((mut strings, seen1), strings2) = rayon::join(
+        || {
+            let mut strings = Vec::new();
+            let mut seen = HashSet::new();
+            null_terminated(&mut strings, &mut seen);
             (strings, seen)
         },
         || {
-            // Strategy 2: Printable character runs (like traditional `strings`).
-            // Catches strings that aren't null-terminated (common in JPEG, PDF).
             let mut strings = Vec::new();
-            let mut seen: HashSet<String> = HashSet::new();
-            extract_printable_runs(data, context, &mut strings, &mut seen);
+            extract_printable_runs(data, context, &mut strings, &mut HashSet::new());
             strings
         },
     );
@@ -116,18 +131,30 @@ pub(crate) struct PrintableRunContext<'a> {
 }
 
 /// Runs are processed in batches of this many so the intermediate
-/// `(offset, slice)` vector stays bounded (~1.5 MB) regardless of how
+/// candidate vector stays bounded (~2 MB) regardless of how
 /// string-dense the input is. Each batch is still large enough to keep
 /// every core busy in the parallel classify stage.
 const RUN_BATCH: usize = 1 << 16;
 
-pub(crate) fn extract_printable_runs(
-    data: &[u8],
+pub(crate) fn extract_printable_runs<'d>(
+    data: &'d [u8],
     context: PrintableRunContext<'_>,
     strings: &mut Vec<ExtractedString>,
-    seen: &mut HashSet<String>,
+    seen: &mut HashSet<&'d str>,
 ) {
-    let mut runs = Vec::new();
+    printable_runs(data, context, None, strings, seen);
+}
+
+/// [`extract_printable_runs`], leaving out the values in `claimed`: those a
+/// pass that takes precedence already kept.
+fn printable_runs<'d>(
+    data: &'d [u8],
+    context: PrintableRunContext<'_>,
+    claimed: Option<&HashSet<&'d str>>,
+    strings: &mut Vec<ExtractedString>,
+    seen: &mut HashSet<&'d str>,
+) {
+    let mut batch = Batch::new(context, true, claimed, strings, seen);
     let mut run_start: Option<usize> = None;
 
     for (i, &b) in data.iter().enumerate() {
@@ -139,10 +166,7 @@ pub(crate) fn extract_printable_runs(
             }
         } else if let Some(start) = run_start {
             if i - start >= context.min_length && !context.skip_ranges.contains(start) {
-                runs.push((start, &data[start..i]));
-                if runs.len() >= RUN_BATCH {
-                    classify_runs(&mut runs, context, true, strings, seen);
-                }
+                batch.offer(start, &data[start..i]);
             }
             run_start = None;
         }
@@ -152,69 +176,133 @@ pub(crate) fn extract_printable_runs(
         && data.len() - start >= context.min_length
         && !context.skip_ranges.contains(start)
     {
-        runs.push((start, &data[start..]));
+        batch.offer(start, &data[start..]);
     }
 
-    classify_runs(&mut runs, context, true, strings, seen);
+    batch.flush();
 }
 
-/// Classify one batch of runs in parallel, then drain the batch into
-/// `strings`, deduplicating by value (first occurrence wins).
+/// A run that is a string worth classifying: its trimmed text, where that
+/// starts in the data, and whether the run began the data.
+struct Candidate<'d> {
+    text: &'d str,
+    offset: usize,
+    at_start: bool,
+}
+
+/// The runs of one strategy, deduplicated by value as they are offered (the
+/// first occurrence wins) and classified a batch at a time.
 ///
-/// `demote_shebang` clears the `ShellCmd` kind for a shebang at offset 0
-/// (the file's interpreter declaration, not an embedded shell command);
-/// only the printable-run strategy applies that rule.
-fn classify_runs(
-    runs: &mut Vec<(usize, &[u8])>,
-    context: PrintableRunContext<'_>,
+/// Deduplicating comes first because classifying is the expensive step and
+/// a file repeats itself (`}`, `return nil`, licence headers): classifying
+/// every run before dropping the repeats was 4.4% of the CPU of a scan of an
+/// APK with 10,000 members, most of them source files.
+struct Batch<'a, 'd> {
+    context: PrintableRunContext<'a>,
+    /// Clear the `ShellCmd` kind of a shebang at offset 0 (the file's
+    /// interpreter declaration, not an embedded shell command); only the
+    /// printable-run strategy applies that rule.
     demote_shebang: bool,
-    strings: &mut Vec<ExtractedString>,
-    seen: &mut HashSet<String>,
-) {
-    use rayon::prelude::*;
-    let extracted: Vec<ExtractedString> = runs
-        .par_drain(..)
-        .with_min_len(crate::par::MIN_ITEMS_PER_JOB)
-        .filter_map(|(start, run)| {
-            if let Ok(s) = std::str::from_utf8(run) {
-                let trimmed = s.trim();
-                if trimmed.len() >= context.min_length {
-                    let mut kind = if context.segment_names_set.contains(trimmed) {
-                        Some(StringKind::Section)
-                    } else {
-                        classifier::classify_string(trimmed)
-                    };
+    /// Values a pass that takes precedence already kept.
+    claimed: Option<&'a HashSet<&'d str>>,
+    strings: &'a mut Vec<ExtractedString>,
+    seen: &'a mut HashSet<&'d str>,
+    pending: Vec<Candidate<'d>>,
+}
 
-                    // Shebangs at offset 0 are the file's interpreter declaration,
-                    // not embedded shell commands.
-                    if demote_shebang
-                        && start == 0
-                        && kind == Some(StringKind::ShellCmd)
-                        && trimmed.starts_with("#!")
-                    {
-                        kind = None;
-                    }
+impl<'a, 'd> Batch<'a, 'd> {
+    fn new(
+        context: PrintableRunContext<'a>,
+        demote_shebang: bool,
+        claimed: Option<&'a HashSet<&'d str>>,
+        strings: &'a mut Vec<ExtractedString>,
+        seen: &'a mut HashSet<&'d str>,
+    ) -> Self {
+        Self {
+            context,
+            demote_shebang,
+            claimed,
+            strings,
+            seen,
+            pending: Vec::new(),
+        }
+    }
 
-                    // Exactly the trimmed value's bytes: decoders that find a
-                    // token inside the value add its position to this offset.
-                    let lead = s.len() - s.trim_start().len();
-                    return Some(ExtractedString {
-                        value: trimmed.to_string(),
-                        data_offset: (start + lead) as u64,
-                        data_len: 0,
-                        method: StringMethod::RawScan,
-                        kind,
-                        fragments: None,
-                    });
-                }
+    /// Take the run at `start` if its trimmed text is long enough and new.
+    fn offer(&mut self, start: usize, run: &'d [u8]) {
+        let Ok(s) = std::str::from_utf8(run) else {
+            return;
+        };
+        let text = s.trim();
+        if text.len() < self.context.min_length
+            || self.claimed.is_some_and(|claimed| claimed.contains(text))
+            || !self.seen.insert(text)
+        {
+            return;
+        }
+        // Exactly the trimmed value's bytes: decoders that find a token
+        // inside the value add its position to this offset.
+        let lead = s.len() - s.trim_start().len();
+        self.pending.push(Candidate {
+            text,
+            offset: start + lead,
+            at_start: start == 0,
+        });
+        if self.pending.len() >= RUN_BATCH {
+            self.flush();
+        }
+    }
+
+    /// Classify the pending candidates in parallel and append them, in the
+    /// order they were offered.
+    fn flush(&mut self) {
+        use rayon::prelude::*;
+        let Self {
+            context,
+            demote_shebang,
+            ..
+        } = *self;
+        let classify = |candidate: Candidate<'_>| {
+            let Candidate {
+                text,
+                offset,
+                at_start,
+            } = candidate;
+            let mut kind = if context.segment_names_set.contains(text) {
+                Some(StringKind::Section)
+            } else {
+                classifier::classify_string(text)
+            };
+            // Shebangs at offset 0 are the file's interpreter declaration,
+            // not embedded shell commands.
+            if demote_shebang
+                && at_start
+                && kind == Some(StringKind::ShellCmd)
+                && text.starts_with("#!")
+            {
+                kind = None;
             }
-            None
-        })
-        .collect();
-
-    for s in extracted {
-        if seen.insert(s.value.clone()) {
-            strings.push(s);
+            ExtractedString {
+                value: text.to_string(),
+                data_offset: offset as u64,
+                data_len: 0,
+                method: StringMethod::RawScan,
+                kind,
+                fragments: None,
+            }
+        };
+        // A batch too small to split is classified where it stands: most
+        // inputs are small files, and rayon's collect allocates a list of
+        // vectors even when it runs on one thread.
+        if self.pending.len() < 2 * crate::par::MIN_ITEMS_PER_JOB {
+            self.strings.extend(self.pending.drain(..).map(classify));
+        } else {
+            self.strings.par_extend(
+                self.pending
+                    .par_drain(..)
+                    .with_min_len(crate::par::MIN_ITEMS_PER_JOB)
+                    .map(classify),
+            );
         }
     }
 }

@@ -98,10 +98,13 @@ pub(crate) fn extract_fuzzy_base64(strings: &[ExtractedString]) -> Vec<Extracted
 /// Handles concatenated pieces (`"abc' + 'def"`), with base64url `'_'` and
 /// `'-'` pieces read as `/` and `+`.
 fn try_deobfuscate_js_base64(input: &str) -> Option<String> {
-    // Every concatenation artifact holds a quote or a space. A string with
-    // neither -- a symbol name, a path, a token -- has none to strip, and
-    // most strings of a binary or a stub library are such.
-    let cleaned = if input.contains(['\'', '"', ' ']) {
+    // Every concatenation artifact holds a `+` beside a quote or a space. A
+    // string with neither -- a symbol name, a path, a token -- has none to
+    // strip, and most strings of a binary or a stub library are such. Nor
+    // has a string without a `+`, as most lines of prose and source are:
+    // stripping those anyway (a regex search and seven replacements, each a
+    // new string) was 0.8% of the CPU of an APK scan.
+    let cleaned = if input.contains('+') && input.contains(['\'', '"', ' ']) {
         Cow::Owned(strip_concatenation(input))
     } else {
         Cow::Borrowed(input)
@@ -113,7 +116,16 @@ fn try_deobfuscate_js_base64(input: &str) -> Option<String> {
     let payload = cleaned.find('=').map_or(&*cleaned, |eq| &cleaned[eq + 1..]);
 
     // Extract only valid base64 characters, which drops the quotes, spaces,
-    // semicolons and commas of the JS syntax around them
+    // semicolons and commas of the JS syntax around them. Too few of them to
+    // be base64-like (they are all ASCII, so bytes count them) is known
+    // before the string is built.
+    let base64_chars = payload
+        .bytes()
+        .filter(|b| is_base64_char(char::from(*b)))
+        .count();
+    if base64_chars < MIN_BASE64_SEGMENT {
+        return None;
+    }
     let base64_only: String = payload.chars().filter(|c| is_base64_char(*c)).collect();
 
     if !is_base64_like(&base64_only, MIN_BASE64_PURITY) {
@@ -550,19 +562,23 @@ mod tests {
     }
 
     /// A string with no quote and no space decodes as it did when every
-    /// replacement was made on it, and so does one that has them.
+    /// replacement was made on it, as does one with those and no `+`, and
+    /// one with all of them.
     #[test]
     fn a_string_with_nothing_to_strip_decodes_as_before() {
-        let (mut bare, mut decoded) = (0, 0);
+        let (mut bare, mut plusless, mut stripped, mut decoded) = (0, 0, 0, 0);
         for input in shapes() {
             let was = deobfuscate_stripping_every_string(&input);
             assert_eq!(try_deobfuscate_js_base64(&input), was, "{input:?}");
-            bare += usize::from(!input.contains(['\'', '"', ' ']));
+            let quoted = input.contains(['\'', '"', ' ']);
+            bare += usize::from(!quoted);
+            plusless += usize::from(quoted && !input.contains('+'));
+            stripped += usize::from(strip_concatenation(&input) != input);
             decoded += usize::from(was.is_some());
         }
         assert!(
-            bare > 1000 && decoded > 100,
-            "{bare} bare, {decoded} decoded"
+            bare > 1000 && plusless > 100 && stripped > 100 && decoded > 100,
+            "{bare} bare, {plusless} without a plus, {stripped} stripped, {decoded} decoded"
         );
     }
 
