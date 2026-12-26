@@ -369,7 +369,8 @@ pub(crate) fn extract_stack_strings_from_ranges(
             }
             Some(results)
         })
-        .flatten()
+        // Sequentially within a range: see `extraction::pair_strings`.
+        .flatten_iter()
         .collect()
 }
 

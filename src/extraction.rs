@@ -86,7 +86,13 @@ pub(crate) fn pair_strings<'a>(
     let structs: Vec<StringStruct> = ranges
         .par_iter()
         .with_min_len(crate::par::job_len(ranges.len(), bytes))
-        .flat_map(|(addr, data)| {
+        // Each range's finds are appended on the thread that found them.
+        // `flat_map` would drain every one of those lists as a parallel
+        // iterator of its own: thousands of joins over a few bytes each, any
+        // of which can leave this pass waiting on a thread that picked up a
+        // second-long job while it waited (a 148 MB Go binary's strings were
+        // held up for 0.9 s this way).
+        .flat_map_iter(|(addr, data)| {
             find_string_structures(data, *addr, target_addr, target.len() as u64, info)
         })
         .collect();
