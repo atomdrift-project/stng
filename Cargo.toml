@@ -58,7 +58,7 @@ idna = "1.1"
 psl = "2.1"
 
 # Zlib/gzip decompression (for script deobfuscation)
-flate2 = "1.1"
+flate2 = "1.2"
 
 # Base32/Base85 encoding
 data-encoding = "2.11"
