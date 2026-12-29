@@ -40,6 +40,9 @@ use self::machine::{Flow, Machine, Memory, NO_SOURCE, Pointer, memory_len};
 use crate::xor::classify::{Verdict, classify_xor_string};
 use crate::xor::validate::is_valid_xor_string;
 use crate::{ExtractedString, StringFragment, StringMethod};
+use goblin::elf::Elf;
+use goblin::elf::program_header::{PF_X, PT_LOAD};
+use goblin::elf::section_header::{SHF_ALLOC, SHF_EXECINSTR, SHT_NOBITS};
 use goblin::mach::MachO;
 use goblin::mach::constants::{
     S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL,
@@ -157,6 +160,62 @@ impl<'a> Image<'a> {
                     size,
                     off,
                     exec: s.flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) != 0,
+                })
+            })
+            .collect();
+        Self::new(data, base, sections)
+    }
+
+    /// The allocated, file-backed sections of an ELF image (falling back to
+    /// `PT_LOAD` segments when section headers are absent), relative to the
+    /// lowest virtual address.
+    fn from_elf(elf: &Elf<'_>, data: &'a [u8]) -> Self {
+        let alloc: Vec<_> = elf
+            .section_headers
+            .iter()
+            .filter(|sh| {
+                sh.sh_type != SHT_NOBITS
+                    && sh.sh_size > 0
+                    && sh.sh_flags & u64::from(SHF_ALLOC) != 0
+            })
+            .collect();
+        if !alloc.is_empty() {
+            let base = alloc.iter().map(|sh| sh.sh_addr).min().unwrap_or(0);
+            let sections = alloc
+                .iter()
+                .filter_map(|sh| {
+                    let rva = u32::try_from(sh.sh_addr.checked_sub(base)?).ok()?;
+                    let size = u32::try_from(sh.sh_size).ok()?;
+                    let off = usize::try_from(sh.sh_offset).ok()?;
+                    data.get(off..off.checked_add(size as usize)?)?;
+                    Some(Section {
+                        rva,
+                        size,
+                        off,
+                        exec: sh.sh_flags & u64::from(SHF_EXECINSTR) != 0,
+                    })
+                })
+                .collect();
+            return Self::new(data, base, sections);
+        }
+        let loads: Vec<_> = elf
+            .program_headers
+            .iter()
+            .filter(|ph| ph.p_type == PT_LOAD && ph.p_filesz > 0)
+            .collect();
+        let base = loads.iter().map(|ph| ph.p_vaddr).min().unwrap_or(0);
+        let sections = loads
+            .iter()
+            .filter_map(|ph| {
+                let rva = u32::try_from(ph.p_vaddr.checked_sub(base)?).ok()?;
+                let size = u32::try_from(ph.p_filesz).ok()?;
+                let off = usize::try_from(ph.p_offset).ok()?;
+                data.get(off..off.checked_add(size as usize)?)?;
+                Some(Section {
+                    rva,
+                    size,
+                    off,
+                    exec: ph.p_flags & PF_X != 0,
                 })
             })
             .collect();
@@ -841,6 +900,15 @@ pub(crate) fn extract_macho(
     }
     let image = Image::from_macho(macho, data, slice_base);
     extract_image(image, 64, None, min_length)
+}
+
+/// The strings the XOR loops of an x86 or x86-64 ELF image decode.
+pub(crate) fn extract_elf(elf: &Elf<'_>, data: &[u8], min_length: usize) -> Vec<ExtractedString> {
+    let Some(bits) = crate::x86::bits_elf(elf.header.e_machine) else {
+        return Vec::new();
+    };
+    let image = Image::from_elf(elf, data);
+    extract_image(image, bits, None, min_length)
 }
 
 fn extract_image(

@@ -5,6 +5,7 @@ symbols_provided	corpus/elf/garble_cron_watchdog	2950	6ec5452609f9501d	Base64Dec
 symbols_provided	corpus/elf/garble_llm_secret_sweeper	7561	303ff54166a9b26a	Base64Decode=1 GarbleLiteral=2792 InstructionPattern=826 PclntabSymbol=2600 RawScan=797 SpacedAscii=1 Structure=523 WideString=20 XorStackPair=1
 symbols_provided	corpus/elf/garble_passwd_phisher	7236	9ad71909b20d773e	Base64Decode=1 GarbleLiteral=2655 InstructionPattern=751 PclntabSymbol=2449 RawScan=707 SpacedAscii=1 Structure=651 WideString=20 XorStackPair=1
 symbols_provided	corpus/elf/garble_ssh_key_miner_dropper	11976	73d302db1fffa7f8	Base64Decode=1 GarbleLiteral=841 InstructionPattern=690 PclntabSymbol=827 RawScan=9268 Structure=342 XorStackPair=7
+symbols_provided	corpus/elf/god_implant_hex_affine_xor	19868	71256c08c7352cc4	Base64Decode=2 HexDecode=196 InstructionPattern=2299 PclntabSymbol=10017 RawScan=5972 SpacedAscii=1 Structure=1361 UrlDecode=1 WideString=19
 symbols_provided	corpus/elf/kaizen_arm	408	8cb2e212d18b8405	RawScan=332 UrlDecode=11 XorDecode=65
 symbols_provided	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 symbols_provided	corpus/elf/kworker_obfuscated_1	76	d79dd737cf88ae98	RawScan=69 StackString=6 WideString=1
@@ -133,6 +134,7 @@ default	corpus/elf/garble_cron_watchdog	6578	caa122fd48f97e8e	Base64Decode=1 Gar
 default	corpus/elf/garble_llm_secret_sweeper	17383	a126aaa367495d32	Base64Decode=1 GarbleLiteral=2944 InstructionPattern=966 PclntabSymbol=2600 RawScan=10213 SpacedAscii=5 Structure=523 WideString=91 XorStackPair=40
 default	corpus/elf/garble_passwd_phisher	16249	50a75225d81432aa	Base64Decode=1 GarbleLiteral=2712 InstructionPattern=861 PclntabSymbol=2449 RawScan=9444 SpacedAscii=5 Structure=651 WideString=86 XorStackPair=40
 default	corpus/elf/garble_ssh_key_miner_dropper	135201	2472a4c6e2e9d66c	Base64Decode=1 GarbleLiteral=865 InstructionPattern=759 PclntabSymbol=827 RawScan=132331 SpacedAscii=1 Structure=342 WideString=8 XorStackPair=67
+default	corpus/elf/god_implant_hex_affine_xor	28426	eb0f7e75b323bfb0	Base64Decode=2 HexDecode=196 InstructionPattern=2695 PclntabSymbol=10020 RawScan=14057 SpacedAscii=5 Structure=1360 UrlDecode=1 WideString=90
 default	corpus/elf/kaizen_arm	403	d828662fab958ba5	RawScan=391 SpacedAscii=1 UrlDecode=11
 default	corpus/elf/kimwolf_installer	7	f99611fe40ca5bb2	RawScan=7
 default	corpus/elf/kworker_obfuscated_1	91	496303b7be99d04c	RawScan=81 StackString=7 Structure=2 WideString=1

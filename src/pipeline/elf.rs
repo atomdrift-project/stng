@@ -105,6 +105,7 @@ pub(super) fn scan<'d>(
         ));
         if opts.xor_scans() && !opts.is_cancelled() {
             strings.extend(crate::xor::routine::extract_elf(elf, scan_data, min_length));
+            strings.extend(crate::xor::replay::extract_elf(elf, scan_data, min_length));
         }
     }
 
