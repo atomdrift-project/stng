@@ -61,7 +61,7 @@ psl = "2.1"
 flate2 = "1.2"
 
 # Base32/Base85 encoding
-data-encoding = "2.11"
+data-encoding = "2.12"
 
 # x86-64 instruction decoding (for garble emulation)
 iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel"] }
