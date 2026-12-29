@@ -77,15 +77,24 @@ pub(crate) fn is_binary(data: &[u8]) -> bool {
     if has_executable_magic(data) {
         return true;
     }
+    const SAMPLE_LIMIT: usize = 64 * 1024;
     let is_control =
         |b: u8| (b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0c | 0x1b)) || b == 0x7f;
-    let (mut nuls, mut controls) = (0usize, 0usize);
-    for chunk in data.chunks(4096) {
-        nuls += chunk.iter().filter(|&&b| b == 0).count();
-        if nuls > 2 {
-            return true;
+    let (mut nuls, mut controls, mut sampled) = (0usize, 0usize, 0usize);
+    let slices: [&[u8]; 2] = if data.len() <= SAMPLE_LIMIT * 2 {
+        [data, &[]]
+    } else {
+        [&data[..SAMPLE_LIMIT], &data[data.len() - SAMPLE_LIMIT..]]
+    };
+    for slice in slices {
+        for chunk in slice.chunks(4096) {
+            nuls += chunk.iter().filter(|&&b| b == 0).count();
+            if nuls > 2 {
+                return true;
+            }
+            controls += chunk.iter().filter(|&&b| is_control(b)).count();
         }
-        controls += chunk.iter().filter(|&&b| is_control(b)).count();
+        sampled += slice.len();
     }
-    !data.is_empty() && controls * 10 >= data.len()
+    sampled > 0 && controls * 10 >= sampled
 }
