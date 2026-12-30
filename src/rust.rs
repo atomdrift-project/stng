@@ -17,7 +17,7 @@ use super::instr::{inline_strings, is_valid_utf8_string};
 use super::types::{Arch, BinaryInfo, ExtractedString, StringMethod, dedup_by_value};
 use goblin::elf::Elf;
 use goblin::mach::MachO;
-use goblin::mach::cputype::{CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+use goblin::mach::cputype::{CPU_TYPE_ARM64, CPU_TYPE_I386, CPU_TYPE_X86_64};
 use goblin::pe::PE;
 use rayon::prelude::*;
 use regex::Regex;
@@ -184,6 +184,7 @@ impl RustStringExtractor {
             let arch = match macho.header.cputype() {
                 CPU_TYPE_ARM64 => Arch::Aarch64,
                 CPU_TYPE_X86_64 => Arch::X86_64,
+                CPU_TYPE_I386 => Arch::X86,
                 _ => Arch::Other,
             };
             for target in [cstring_info, text_const_info].into_iter().flatten() {
@@ -254,6 +255,7 @@ impl RustStringExtractor {
         {
             let arch = match elf.header.e_machine {
                 goblin::elf::header::EM_X86_64 => Arch::X86_64,
+                goblin::elf::header::EM_386 => Arch::X86,
                 goblin::elf::header::EM_AARCH64 => Arch::Aarch64,
                 _ => Arch::Other,
             };

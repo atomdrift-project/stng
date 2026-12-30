@@ -7,9 +7,11 @@
 use super::types::{Arch, ExtractedString};
 use amd64::extract_inline_strings_amd64;
 use arm64::extract_inline_strings_arm64;
+use x86::extract_inline_strings_x86;
 mod amd64;
 mod arm64;
 mod arm64_preserved;
+mod x86;
 
 /// Longest inline literal recovered from a pointer/length instruction pair.
 ///
@@ -92,6 +94,7 @@ pub(crate) fn inline_strings(
         Arch::X86_64 => {
             extract_inline_strings_amd64(text, text_addr, target, target_addr, min_length)
         }
+        Arch::X86 => extract_inline_strings_x86(text, target, target_addr, min_length),
         _ => Vec::new(),
     };
     strings.retain(|s| s.value.len() >= min_length);

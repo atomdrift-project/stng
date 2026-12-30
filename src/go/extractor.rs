@@ -7,7 +7,7 @@ use crate::instr::inline_strings;
 use crate::types::{Arch, BinaryInfo, ExtractedString, StringMethod};
 use goblin::elf::Elf;
 use goblin::mach::MachO;
-use goblin::mach::cputype::{CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+use goblin::mach::cputype::{CPU_TYPE_ARM64, CPU_TYPE_I386, CPU_TYPE_X86_64};
 use goblin::pe::PE;
 use std::collections::HashSet;
 
@@ -53,6 +53,7 @@ impl GoStringExtractor {
         let arch = match macho.header.cputype() {
             CPU_TYPE_ARM64 => Arch::Aarch64,
             CPU_TYPE_X86_64 => Arch::X86_64,
+            CPU_TYPE_I386 => Arch::X86,
             _ => Arch::Other,
         };
         let sections = crate::binary::macho_sections(macho)
@@ -82,6 +83,7 @@ impl GoStringExtractor {
         let arch = match elf.header.e_machine {
             goblin::elf::header::EM_AARCH64 => Arch::Aarch64,
             goblin::elf::header::EM_X86_64 => Arch::X86_64,
+            goblin::elf::header::EM_386 => Arch::X86,
             _ => Arch::Other,
         };
         let sections = elf.section_headers.iter().filter_map(|sh| {
@@ -155,6 +157,7 @@ impl GoStringExtractor {
         let arch = match pe.header.coff_header.machine {
             goblin::pe::header::COFF_MACHINE_ARM64 => Arch::Aarch64,
             goblin::pe::header::COFF_MACHINE_X86_64 => Arch::X86_64,
+            goblin::pe::header::COFF_MACHINE_X86 => Arch::X86,
             _ => Arch::Other,
         };
         let info = BinaryInfo::from_pe(pe.is_64);
