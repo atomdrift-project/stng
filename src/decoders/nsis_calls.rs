@@ -85,6 +85,66 @@ fn calls(
 }
 
 fn strided(data: &[u8], found: &mut Vec<ExtractedString>) {
+    // Every library signature ends with `::` at `(len - 2, len - 1)`.
+    // Minimum offset of the first `:` is `0 + (7 - 2) * 3 = 15`; maximum offset
+    // of the second `:` is `(MAX_START - 1) + (10 - 1) * 1024`.
+    const MIN_FIRST_COLON: usize = 5 * 3;
+    const MAX_SECOND_COLON_END: usize = MAX_START + 9 * 1024;
+    if data.len() <= MIN_FIRST_COLON + 3 {
+        return;
+    }
+    let colon_end = data.len().min(MAX_SECOND_COLON_END);
+    let colon_slice = &data[MIN_FIRST_COLON..colon_end];
+    let mut colons = Vec::new();
+    let mut too_many_colons = false;
+    for rel in memchr::memchr_iter(b':', colon_slice) {
+        if colons.len() >= 512 {
+            too_many_colons = true;
+            break;
+        }
+        colons.push(MIN_FIRST_COLON + rel);
+    }
+    if !too_many_colons {
+        if colons.len() < 2 {
+            return;
+        }
+        let mut best: Option<(usize, usize, usize)> = None;
+        for (i, &c1) in colons.iter().enumerate() {
+            for &c2 in &colons[i + 1..] {
+                let stride = c2 - c1;
+                if stride < *STRIDES.start() {
+                    continue;
+                }
+                if stride > *STRIDES.end() {
+                    break;
+                }
+                for (lib_idx, &library) in LIBRARIES.iter().enumerate() {
+                    let Some(start) = c1.checked_sub((library.len() - 2) * stride) else {
+                        continue;
+                    };
+                    if start >= MAX_START {
+                        continue;
+                    }
+                    if best.is_some_and(|b| (start, lib_idx, stride) >= b) {
+                        continue;
+                    }
+                    if data[start] == library[0]
+                        && data[start + stride] == library[1]
+                        && (2..library.len() - 2).all(|k| data[start + k * stride] == library[k])
+                    {
+                        best = Some((start, lib_idx, stride));
+                    }
+                }
+            }
+        }
+        if let Some((start, _, stride)) = best {
+            let every = |s| data[start..].iter().copied().step_by(s);
+            let method = StringMethod::SpacedAscii;
+            calls(&text(every(stride)), method, |i| start + i * stride, found);
+        }
+        return;
+    }
+
     for start in 0..data.len().min(MAX_START) {
         for library in LIBRARIES.iter().filter(|l| l[0] == data[start]) {
             let every = |stride| data[start..].iter().copied().step_by(stride);
