@@ -109,7 +109,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 [[package]]
 name = "binform"
 version = "1.0.1"
-source = "git+https://github.com/atomdrift-project/binform.git#3b0c15b251efb1e921a172dc04763139c887c143"
+source = "git+https://github.com/atomdrift-project/binform.git#5d83cffad64601c7d9ed2610cab066a3d4acdf1f"
 dependencies = [
  "gimli",
  "iced-x86",
@@ -954,9 +954,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.157"
+version = "1.0.158"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+checksum = "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a"
 dependencies = [
  "itoa",
  "memchr",
