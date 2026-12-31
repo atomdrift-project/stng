@@ -64,7 +64,7 @@ flate2 = "1.2"
 data-encoding = "2.12"
 
 # x86-64 instruction decoding (for garble emulation)
-iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel"] }
+iced-x86 = { version = "1.23", default-features = false, features = ["std", "decoder", "intel"] }
 
 # Logging (modern structured logging with tracing)
 tracing = "0.1"
