@@ -588,3 +588,108 @@ mod affine_keyed {
         assert!(values(&no_setup).is_empty());
     }
 }
+
+mod masked_key {
+    use super::*;
+
+    const KEY: [u8; 32] = *b"\x9a\x13\xc7\x5e\x02\xb8\x71\xe4\x3d\xaf\x66\x90\x0b\xd5\x48\xfc\
+        \x27\x81\xea\x39\x74\xcd\x16\xb3\x5f\xa8\x0e\xd1\x62\x9d\x44\xf7";
+    const FIRST: &str = "first line of a hidden list\nsecond line of a hidden list\n";
+    const SECOND: &str = "another list, kept elsewhere";
+
+    /// A loop over `key` at the start of `.rdata`, then `texts` 16 bytes apart
+    /// or more, as a compiler aligns them.
+    fn data(key: &[u8], texts: &[&str]) -> Vec<u8> {
+        let mut data = key.to_vec();
+        for text in texts {
+            data.resize(data.len().next_multiple_of(16) + 16, 0);
+            data.extend(text.bytes().zip(key.iter().cycle()).map(|(b, k)| b ^ k));
+        }
+        data
+    }
+
+    /// `lea r14, [key]; and eax, mask; movzx r9d, [rax+r14]; xor r9b, [rdi+rbp]`
+    fn by_address(mask: u8) -> Vec<u8> {
+        let mut code = vec![0x4c, 0x8d, 0x35];
+        code.extend((DATA_RVA - TEXT_RVA - 7).to_le_bytes());
+        code.extend([0x48, 0x8b, 0xc7, 0x83, 0xe0, mask]);
+        code.extend([0x46, 0x0f, 0xb6, 0x0c, 0x30, 0x44, 0x32, 0x0c, 0x2f]);
+        code
+    }
+
+    /// The same with the image base in a register: `movzx r9d, [rax+rsi+key]`
+    fn by_displacement(mask: u8) -> Vec<u8> {
+        let mut code = vec![
+            0x48, 0x8b, 0xc3, 0x83, 0xe0, mask, 0x44, 0x0f, 0xb6, 0x8c, 0x30,
+        ];
+        code.extend(DATA_RVA.to_le_bytes());
+        code.extend([0x44, 0x32, 0x8c, 0x33, 0, 0, 0, 0]);
+        code
+    }
+
+    #[test]
+    fn every_text_is_decoded_however_the_key_is_addressed() {
+        for code in [by_address(31), by_displacement(31)] {
+            let found = strings(&pe(0x8664, &code, &data(&KEY, &[FIRST, SECOND])));
+            let at = |n: usize| u64::try_from(DATA + n).unwrap();
+            assert_eq!(
+                found,
+                [(at(48), FIRST.to_string()), (at(128), SECOND.to_string())]
+            );
+        }
+    }
+
+    #[test]
+    fn the_mask_gives_the_length_of_the_key() {
+        for len in [8, 16, 32] {
+            let code = by_address(u8::try_from(len - 1).unwrap());
+            let found = values(&pe(0x8664, &code, &data(&KEY[..len], &[FIRST])));
+            assert_eq!(found, [FIRST]);
+        }
+    }
+
+    #[test]
+    fn texts_with_no_gap_between_them_stay_apart() {
+        let mut data = data(&KEY, &[FIRST]);
+        data.extend(SECOND.bytes().zip(KEY).map(|(b, k)| b ^ k));
+        assert_eq!(values(&pe(0x8664, &by_address(31), &data)), [FIRST, SECOND]);
+    }
+
+    #[test]
+    fn the_registers_of_a_key_step_must_agree() {
+        let hidden = data(&KEY, &[FIRST]);
+        let none = Vec::<String>::new();
+        let step = by_address(31);
+        assert_eq!(values(&pe(0x8664, &step, &hidden)), [FIRST]);
+        // The mask is of ebx; the byte is loaded into r10; the address into r15.
+        for (at, byte) in [(11, 0xe3), (16, 0x14), (2, 0x3d)] {
+            let mut code = step.clone();
+            code[at] = byte;
+            assert_eq!(values(&pe(0x8664, &code, &hidden)), none, "{at}");
+        }
+    }
+
+    #[test]
+    fn plain_text_short_text_and_other_code_yield_nothing() {
+        let hidden = data(&KEY, &[FIRST]);
+        let none = Vec::<String>::new();
+        // No key step; a mask that is no key length; a key of zeros.
+        assert_eq!(values(&pe(0x8664, &[0x90; 32], &hidden)), none);
+        assert_eq!(values(&pe(0x8664, &by_address(30), &hidden)), none);
+        assert_eq!(values(&pe(0x8664, &by_address(31), &[0; 256])), none);
+        let short = data(&KEY, &["too short"]);
+        assert_eq!(values(&pe(0x8664, &by_address(31), &short)), none);
+        // A lookup table beside an ascending one, as in a C runtime.
+        let mut tables = [0x19, 0x12, 0x19, 0x0b, 0x19, 0x12, 0x19, 0x04].repeat(4);
+        tables.extend(0x40..0x80);
+        assert_eq!(values(&pe(0x8664, &by_address(31), &tables)), none);
+        // The alphabet of a hex encoder, beside zeros and small numbers.
+        let mut digits = b"0123456789abcdef".to_vec();
+        digits.extend([1, 0, 0, 2, 0, 9].repeat(64));
+        assert_eq!(values(&pe(0x8664, &by_address(15), &digits)), none);
+        let mut plain = b"0123456789abcdefghijklmnopqrstuv".to_vec();
+        plain.extend([0; 16]);
+        plain.extend(FIRST.bytes());
+        assert_eq!(values(&pe(0x8664, &by_address(31), &plain)), none);
+    }
+}

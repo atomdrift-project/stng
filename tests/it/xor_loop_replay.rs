@@ -1,6 +1,6 @@
 //! Strings that x86 code decodes with an XOR loop whose key no search finds:
 //! a keystream mixed from the byte index, a key in another buffer, a key used
-//! cyclically by a decoder routine. The real samples are described beside
+//! cyclically by a decoder routine or through a mask. The real samples are described beside
 //! them in the corpus (`pe/*.md`).
 
 use stng::{ExtractOptions, StringMethod, XorMode, extract_strings_with_options};
@@ -87,4 +87,25 @@ fn decodes_a_position_keyed_url_in_a_packer_stub() {
         &decoded(&data),
         &[(0x18b9, "http://198.51.100.7/files/update.exe")],
     );
+}
+
+#[test]
+fn decodes_every_list_under_a_masked_key() {
+    let Some(data) = crate::common::sample("pe/masked_key_clipper.exe") else {
+        return;
+    };
+    let found = decoded(&data);
+    // The first line of each list: Bitcoin, Ethereum and Tron.
+    for (offset, line) in [
+        (0x193c0, "1Q1FKrCmmtsVp7ZsvoD98z8eeMgS5xgABd"),
+        (0x19570, "0x84886ea83d95dd527bf19f1d8ca2d3df5838c6e4"),
+        (0x198b0, "TMz2959XU7QmzkMPaBtGUKG5nqPV7XmiSN"),
+    ] {
+        assert!(
+            found
+                .iter()
+                .any(|(o, v)| *o == offset && v.lines().next() == Some(line)),
+            "{line:?} at {offset:#x}; decoded: {found:?}"
+        );
+    }
 }

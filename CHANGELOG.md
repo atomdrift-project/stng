@@ -2,6 +2,12 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
+## Unreleased
+
+### Features
+
+- x86-64 PE and ELF files: decode text hidden under a repeating binary key that code indexes through a mask (`key[i & 31]`).
+
 ## 3.2.2 (2026-12-22)
 
 ### Security

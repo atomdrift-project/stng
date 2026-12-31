@@ -50,6 +50,7 @@ symbols_provided	corpus/pe/garble_signed_loader_7	8303	0fa4ed2df27733e1	Base64De
 symbols_provided	corpus/pe/garble_signed_loader_dll	7622	95edf4bad36982ec	Base64Decode=2 GarbleLiteral=2230 HexDecode=3 RawScan=3972 StackString=51 WideString=10 XorDecode=705 XorStackPair=649
 symbols_provided	corpus/pe/goodboy-stage-01.exe	584	1a937ba022ebf912	RawScan=367 StackString=2 Structure=128 WideString=87
 symbols_provided	corpus/pe/index_mixed_keystream.exe	938	54d63e97b83cf761	Base64Decode=1 RawScan=626 StackString=4 WideString=250 XorDecode=57
+symbols_provided	corpus/pe/masked_key_clipper.exe	374	63f9b5c70cc7969f	RawScan=293 StackString=1 WideString=66 XorDecode=14
 symbols_provided	corpus/pe/protopterus_2024.exe	470	775c33ece58acc26	Base64Decode=1 RawScan=333 StackString=44 WideString=19 XorDecode=71 XorStackPair=2
 symbols_provided	corpus/pe/protopterus_2026.exe	360	e31fddbc03c9424a	RawScan=261 StackString=14 WideString=24 XorDecode=60 XorStackPair=1
 symbols_provided	corpus/pe/pstore_drive_worm.exe	230	9ea78f6c2fe49ddb	RawScan=202 WideString=1 XorDecode=27
@@ -179,6 +180,7 @@ default	corpus/pe/garble_signed_loader_7	14160	67a583d63ed768df	Base64Decode=2 G
 default	corpus/pe/garble_signed_loader_dll	13313	4816e8dab7ee154e	Base64Decode=2 GarbleLiteral=2456 HexDecode=3 RawScan=9800 SpacedAscii=1 StackString=104 WideString=56 XorStackPair=891
 default	corpus/pe/goodboy-stage-01.exe	1852	738ce48b98d2682e	RawScan=1326 StackString=2 Structure=128 WideString=396
 default	corpus/pe/index_mixed_keystream.exe	3066	be21b6e9a3298206	RawScan=2478 StackString=6 Structure=2 WideString=568 XorStackPair=12
+default	corpus/pe/masked_key_clipper.exe	1505	b3d132a6f993d824	RawScan=1134 StackString=2 WideString=369
 default	corpus/pe/protopterus_2024.exe	1126	1536ec7553d391fd	Base64Decode=1 RawScan=1002 StackString=70 Structure=10 WideString=34 XorStackPair=9
 default	corpus/pe/protopterus_2026.exe	938	8f8c4465c4eb8be5	RawScan=846 StackString=35 Structure=11 WideString=41 XorStackPair=5
 default	corpus/pe/pstore_drive_worm.exe	501	e41a641fa917884c	RawScan=495 StackString=2 WideString=4

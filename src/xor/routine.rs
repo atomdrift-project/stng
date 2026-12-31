@@ -18,6 +18,7 @@
 //! - [`byte_stores`]: x86 PE, a string stored byte by byte under a single key
 //!   that its masked terminator gives away.
 //! - [`affine`]: 32-bit PE, a key that grows by a constant with each byte.
+//! - [`masked_key`]: x86-64, a key in the data, indexed through a mask.
 //!
 //! Two pass a key the code does not show beside the text, but one whose
 //! pattern in the data gives it away:
@@ -32,6 +33,7 @@
 mod affine;
 mod byte_stores;
 mod indexed_key;
+mod masked_key;
 mod position;
 mod rotate;
 mod table;
@@ -142,6 +144,7 @@ pub(crate) fn extract_pe(pe: &PE<'_>, data: &[u8], min_length: usize) -> Vec<Ext
         COFF_MACHINE_X86_64 => {
             found.extend(rotate::extract(&image));
             found.extend(unrolled::extract(&image));
+            found.extend(masked_key::extract(&image));
         }
         _ => return Vec::new(),
     }
@@ -154,7 +157,11 @@ pub(crate) fn extract_elf(elf: &Elf<'_>, data: &[u8], min_length: usize) -> Vec<
     let image = Image::from_elf(elf, data);
     let found = match elf.header.e_machine {
         EM_386 => table::extract(&image),
-        EM_X86_64 => unrolled::extract(&image),
+        EM_X86_64 => {
+            let mut found = unrolled::extract(&image);
+            found.extend(masked_key::extract(&image));
+            found
+        }
         _ => return Vec::new(),
     };
     distinct(found, min_length)
