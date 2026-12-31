@@ -177,7 +177,9 @@ fn is_powershell(text: &str) -> bool {
     ];
 
     let moderate_count = moderate.iter().filter(|s| lower.contains(*s)).count();
-    moderate_count >= 2
+    // `powershell -e <blob>` is a whole script, and the option can be cut to
+    // any prefix, so the decoder's own check decides.
+    moderate_count >= 2 || super::powershell::has_encoded_command(text)
 }
 
 /// How Python-like a whole file is. The classifier's
@@ -332,6 +334,31 @@ mod tests {
             detect_script_language(prefix.as_bytes()),
             Some(ScriptLanguage::Lua)
         );
+    }
+
+    #[test]
+    fn detects_every_spelling_of_the_encoded_command_option() {
+        let blob = "VwByAGkAdABlAC0ASABvAHMAdAAgADEA";
+        for flag in ["-e", "-E", "-ec", "-en", "-enco", "-EncodedCommand"] {
+            let script = format!("powershell.exe -NoP {flag} {blob}");
+            assert_eq!(
+                detect_script_language(script.as_bytes()),
+                Some(ScriptLanguage::PowerShell),
+                "{flag}"
+            );
+        }
+        // The option belongs to other programs too, and other PowerShell
+        // options start with the same letter.
+        for other in [
+            format!("grep -e {blob} notes.txt"),
+            format!("powershell.exe -ExecutionPolicy {blob}"),
+        ] {
+            assert_ne!(
+                detect_script_language(other.as_bytes()),
+                Some(ScriptLanguage::PowerShell),
+                "{other}"
+            );
+        }
     }
 
     #[test]

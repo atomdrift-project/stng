@@ -249,9 +249,9 @@ dependencies = [
 
 [[package]]
 name = "iced-x86"
-version = "1.22.0"
+version = "1.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c23ad4d19dca41180e835ef6fbd2c1ee655777eca086ad80dd517e0513322879"
+checksum = "54b389cfaf8a09a1bade7afc0e6d4dbdc21bbfe81302fe812457ad16db1de8f0"
 dependencies = [
  "lazy_static",
 ]

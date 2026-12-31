@@ -21,3 +21,21 @@ fn colon_terminated_labels_are_not_garbage() {
         assert!(!is_garbage(s), "label dropped: {s:?}");
     }
 }
+
+/// A scanf or printf format for a /proc/<pid>/status line has a tab after the
+/// label. The tab is layout; other control characters are still noise.
+#[test]
+fn tab_separated_label_formats_are_not_garbage() {
+    for s in ["TracerPid:\t%d", "VmRSS:\t%lu kB", "Uid:\t%u\t%u"] {
+        assert!(!is_garbage(s), "format dropped: {s:?}");
+    }
+    for s in [
+        "TracerPid:\x01%d",
+        "a:\t%d",
+        "hv8:\t}",
+        "ib8:\t~",
+        "Uid:\t%\u{2}",
+    ] {
+        assert!(is_garbage(s), "noise kept: {s:?}");
+    }
+}

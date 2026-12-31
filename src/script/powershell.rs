@@ -157,6 +157,16 @@ fn try_encoded_command(source: &str) -> Vec<DeobfuscationResult> {
         .collect()
 }
 
+/// Whether `source` names a PowerShell executable and passes any accepted
+/// spelling of the encoded-command option with a Base64-shaped value.
+pub(super) fn has_encoded_command(source: &str) -> bool {
+    POWERSHELL_EXEC_RE.is_match(source)
+        && ENCODED_CMD_RE.captures_iter(source).any(|cap| {
+            cap.get(1)
+                .is_some_and(|flag| is_encoded_command_flag(&flag.as_str().to_ascii_lowercase()))
+        })
+}
+
 /// Whether `flag` (lowercase, without its `-`) names `-EncodedCommand`.
 fn is_encoded_command_flag(flag: &str) -> bool {
     flag == "ec" || "encodedcommand".starts_with(flag)

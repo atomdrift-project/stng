@@ -374,6 +374,22 @@ pub(crate) fn is_garbage_with_context(s: &str, ctx: &crate::types::StringContext
         return is_garbage_with_context(stem, ctx);
     }
 
+    // A tab between such a label and a conversion is layout, not noise:
+    // `TracerPid:\t%d` is the scanf format for one /proc/<pid>/status field.
+    // The label decides, as above, provided the rest is printable.
+    if let Some((label, rest)) = trimmed.split_once(":\t")
+        && label.len() >= 3
+        && rest.starts_with('%')
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_graphic() || matches!(b, b' ' | b'\t'))
+    {
+        return is_garbage_with_context(label, ctx);
+    }
+
     // Fast path: obvious valid strings (kind-aware: skips classify_string re-call)
     if is_fast_path_valid_with_kind(trimmed, len, ctx.kind) {
         return false;
