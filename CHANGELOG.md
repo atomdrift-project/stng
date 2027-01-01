@@ -2,15 +2,29 @@
 
 All notable changes to stng. Versions follow [semantic versioning](README.md#versioning).
 
-## Unreleased
+## 3.3.0 (2027-01-01)
 
 ### Features
 
-- x86-64 PE and ELF files: decode text hidden under a repeating binary key that code indexes through a mask (`key[i & 31]`).
+- Text under a repeating binary key that code indexes through a mask, as in `key[i & 31]`, is now decoded.
+- Hex string tables XORed with a key that steps at every byte, as Go implants use, are now decoded.
+- Eight more XOR schemes in PE and ELF files are now broken, including rotated bytes and seeded xorshift keystreams.
+- Base64 payloads XORed with a single byte, as self-rebuilding web pages feed to `atob`, are now decoded.
+- NSIS installers that hide their `System::Call` code in a data file now have those calls rebuilt.
+- Web pages packed with a rotating substitution alphabet are now unpacked, without running any of their JavaScript.
 
 ### Fixes
 
 - Tab-separated label formats such as `TracerPid:\t%d` are no longer dropped as garbage.
+- 32-bit x86 Go binaries now give up their inline strings; only 64-bit ones did.
+- The XOR loop interpreter now runs on ELF files; Linux malware had been getting a free pass.
+- A lone PowerShell command using any abbreviation of `-EncodedCommand` is now recognized and decoded.
+
+### Optimizations
+
+- Repeated strings are now dropped before classification, not after; source-heavy archives were paying for every `}`.
+- False string headers in Go binaries are rejected at the first NUL, not after counting megabytes of junk.
+- Telling text from binary now samples 64 KiB at each end of a large file instead of reading everything.
 
 ## 3.2.2 (2026-12-22)
 
