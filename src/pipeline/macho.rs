@@ -374,6 +374,15 @@ pub(super) fn scan_fat<'d>(
         // A slice's load commands hold slice-relative offsets.
         apply_entitlements(&mut strings, macho, slice, *base);
     }
+    // The XOR passes read the whole file, so they need every slice's code.
+    for (macho, base, _) in slices.iter().skip(1) {
+        section_info.extend(collect_macho_section_info(macho).into_iter().map(|info| {
+            binary::SectionInfo {
+                file_offset: info.file_offset.saturating_add(*base),
+                ..info
+            }
+        }));
+    }
     Scan {
         strings,
         sections: section_info,

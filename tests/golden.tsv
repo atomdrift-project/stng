@@ -28,7 +28,7 @@ symbols_provided	corpus/macho/garble_password_prompt_stealer_arm64	236187	ed7589
 symbols_provided	corpus/macho/garble_wireguard_tunnel	44187	e55a6cd5afa3a1e6	GarbleLiteral=5618 InstructionPattern=925 PclntabSymbol=10739 RawScan=25889 Structure=803 WideString=15 XorDecode=198
 symbols_provided	corpus/macho/go_reflection_tags_minirat.macho	13794	f3143bce49f7b3c8	Base64Decode=5 Heuristic=3 InstructionPattern=2167 PclntabSymbol=9584 RawScan=744 SpacedAscii=1 Structure=1270 WideString=20
 symbols_provided	corpus/macho/go_reflection_tags_minirat_arm64.macho	13211	1a0b0d28ad0f8737	Base64Decode=4 Heuristic=4 InstructionPattern=1861 PclntabSymbol=9557 RawScan=535 SpacedAscii=1 Structure=1229 WideString=20
-symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7135	1066b5d06d6be5ba	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 StackString=14 Structure=618 WideString=11 XorDecode=188
+symbols_provided	corpus/macho/libffmpeg_3cx_x64_xor	7012	2b415ae12ec03a9f	Base64ObfuscatedDecode=1 CodeSignature=27 Heuristic=655 InstructionPattern=30 RawScan=5591 StackString=14 Structure=618 WideString=11 XorDecode=65
 symbols_provided	corpus/macho/rust_heap_xor_installer_universal.macho	16742	c5ab205f6914d220	Heuristic=6740 InstructionPattern=480 RawScan=3408 StackString=27 Structure=5345 UnicodeEscapeDecode=1 UrlDecode=1 WideString=36 XorDecode=704
 symbols_provided	corpus/macho/swift_keystream_hijacker_universal.macho	2742	2eb6e99c276ab96b	Base64Decode=2 Base64KeystreamDecode=188 RawScan=2409 Structure=143
 symbols_provided	corpus/macho/wallet_report_objc	70	f3a178bb43ee55bc	RawScan=70
@@ -57,7 +57,7 @@ symbols_provided	corpus/pe/pstore_drive_worm.exe	230	9ea78f6c2fe49ddb	RawScan=20
 symbols_provided	corpus/pe/sorry_ransomware.exe	1237	9c138327a0246cd2	RawScan=577 StackString=2 Structure=656 WideString=2
 symbols_provided	corpus/pe/sse_movabs_xor.exe	148	f1110fd795525c1d	RawScan=132 StackString=1 XorDecode=14 XorStackPair=1
 symbols_provided	corpus/pe/threadracer.exe	727	9e6df7fb1f2cc546	RawScan=528 StackString=1 Structure=1 WideString=197
-symbols_provided	corpus/pe/winsock_xor_table.dll	82	f96fca89cb608c5c	RawScan=61 XorDecode=21
+symbols_provided	corpus/pe/winsock_xor_table.dll	76	1e3d1a4dea9cff99	RawScan=61 XorDecode=15
 symbols_provided	corpus/pe/wizardnet_downloader.dll	3292	1b2d76ea6cd4d9ac	RawScan=2292 StackString=1 Structure=1 WideString=998
 symbols_provided	corpus/pe/zyravpn_tun2socks.exe	24254	ba9787a9880a2d81	InstructionPattern=3747 PclntabSymbol=18501 RawScan=182 StackString=69 Structure=1740 WideString=15
 symbols_provided	corpus/script/batch-cp708-powershell-dropper-db9.bat	8	708d3f8415688963	RawScan=8

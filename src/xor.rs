@@ -32,7 +32,7 @@ pub use self::repeating_pe::{RepeatingXorKey, recover_repeating_xor_pe};
 pub(crate) use self::scan::DOS_STUB;
 pub(crate) use self::scan::extract_incremental_xor_strings;
 pub(crate) use self::scan::extract_summed_xor_strings;
-pub(crate) use self::scan::single_byte_region_strings;
+pub(crate) use self::scan::{REGION_RADIUS, single_byte_region_strings};
 pub(crate) use self::scan::{
     extract_custom_xor_strings_with_hints, extract_rolling_xor_with_known_plaintext,
 };

@@ -242,7 +242,7 @@ pub(super) fn extract_custom_xor_strings_filtered_with_exclusions(
 }
 
 /// Bytes on each side of a validated key that its region decodes.
-const REGION_RADIUS: usize = 4096;
+pub(crate) const REGION_RADIUS: usize = 4096;
 
 /// The strings within [`REGION_RADIUS`] of `around` that decode under the
 /// single-byte `key`, as a file-wide pass would find them there.

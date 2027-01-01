@@ -95,7 +95,9 @@ fn proves_region_key(kind: Option<StringKind>) -> bool {
 /// or an image's [DOS stub](xor::DOS_STUB), is in use throughout the file, so
 /// it gets a full extraction pass, which
 /// also finds strings with no trigger pattern (syscall names, log paths) and
-/// supersedes that key's pattern hits. A key that decodes one string that
+/// supersedes that key's pattern hits. Machine code decodes to short runs of
+/// plausible text under any key, so in `code_ranges` the pass counts only near
+/// a pattern hit, where a table may sit. A key that decodes one string that
 /// [proves it](proves_region_key) gets that string's region decoded instead
 /// (see [`xor::single_byte_region_strings`]), which supersedes the hits it
 /// overlaps.
@@ -105,7 +107,9 @@ pub(crate) fn single_byte_xor_scan(
     opts: &ExtractOptions,
     is_pe: bool,
     boundaries: &[StringBoundary],
+    code_ranges: &[std::ops::Range<usize>],
 ) {
+    let code = binary::RangeSet::new(code_ranges.iter().cloned());
     let found = xor::extract_xor_strings(data, opts.xor_min_length, is_pe);
     // Each result is a single-byte decode, so `value[0] == data[offset] ^
     // key` (for UTF-16 too: the first character's low byte) recovers its key.
@@ -127,14 +131,25 @@ pub(crate) fn single_byte_xor_scan(
     let mut full = [false; 256];
     for key in 0..=u8::MAX {
         if counts[usize::from(key)] >= 2 && !xor::SKIP_XOR_KEYS.contains(&key) {
-            strings.extend(xor::extract_custom_xor_strings_with_hints(
+            let decoded = xor::extract_custom_xor_strings_with_hints(
                 data,
                 &[key],
                 opts.xor_min_length,
                 boundaries,
                 opts.filter_garbage,
                 false,
-            ));
+            );
+            let anchors: Vec<u64> = found
+                .iter()
+                .filter(|r| key_of(r) == Some(key))
+                .map(|r| r.data_offset)
+                .collect();
+            strings.extend(decoded.into_iter().filter(|s| {
+                !usize::try_from(s.data_offset).is_ok_and(|at| code.contains(at))
+                    || anchors
+                        .iter()
+                        .any(|at| at.abs_diff(s.data_offset) <= xor::REGION_RADIUS as u64)
+            }));
             full[usize::from(key)] = true;
         }
     }
@@ -268,7 +283,7 @@ pub(crate) fn apply_xor_scan(
                 false, // Even for auto-detected keys, extract completely for final results
             ));
         } else {
-            single_byte_xor_scan(strings, data, opts, is_pe, boundaries);
+            single_byte_xor_scan(strings, data, opts, is_pe, boundaries, excluded_ranges);
         }
 
         // Always run incremental XOR detection if enabled - it might complement regular XOR
@@ -368,10 +383,58 @@ mod tests {
     fn a_lone_anchored_path_decodes_its_table() {
         let data = raw_nul_table(b"/tmp/.log/bin/sh", SSH_KEY.as_bytes());
         let mut strings = Vec::new();
-        super::single_byte_xor_scan(&mut strings, &data, &ExtractOptions::new(4), false, &[]);
+        super::single_byte_xor_scan(
+            &mut strings,
+            &data,
+            &ExtractOptions::new(4),
+            false,
+            &[],
+            &[],
+        );
         let values: Vec<&str> = strings.iter().map(|s| s.value.as_str()).collect();
         assert!(values.contains(&SSH_KEY), "{values:?}");
         assert!(values.contains(&"/tmp/.log/bin/sh"), "{values:?}");
+    }
+
+    /// Two strings prove a key for the whole file, but code decodes to
+    /// plausible text under any key. There, only a string's neighbours count.
+    #[test]
+    fn a_proven_key_decodes_code_only_beside_its_strings() {
+        let mut data = vec![0u8; 0x8000];
+        let code = 0x1000..data.len();
+        for (at, text) in [
+            (0x100, "/tmp/.log/bin/sh"),
+            (0x200, "/usr/local/bin/helper"),
+            (0x1100, "operator name beside it"),
+            (0x6000, "nothing proves this one"),
+        ] {
+            for (i, b) in text.bytes().enumerate() {
+                data[at + i] = b ^ 0x5a;
+            }
+        }
+        let decode = |code: &[std::ops::Range<usize>]| {
+            let mut strings = Vec::new();
+            let opts = ExtractOptions::new(4);
+            super::single_byte_xor_scan(&mut strings, &data, &opts, false, &[], code);
+            strings.into_iter().map(|s| s.value).collect::<Vec<_>>()
+        };
+        let all = decode(&[]);
+        assert!(
+            all.iter().any(|s| s == "nothing proves this one"),
+            "{all:?}"
+        );
+        let found = decode(&[code]);
+        assert!(
+            !found.iter().any(|s| s == "nothing proves this one"),
+            "{found:?}"
+        );
+        for kept in [
+            "/tmp/.log/bin/sh",
+            "/usr/local/bin/helper",
+            "operator name beside it",
+        ] {
+            assert!(found.iter().any(|s| s == kept), "{kept}: {found:?}");
+        }
     }
 
     /// A lone dotted number proves nothing: digits and dots decode under many
@@ -380,7 +443,14 @@ mod tests {
     fn a_lone_dotted_number_decodes_no_table() {
         let data = raw_nul_table(b"200.115.173.83", SSH_KEY.as_bytes());
         let mut strings = Vec::new();
-        super::single_byte_xor_scan(&mut strings, &data, &ExtractOptions::new(4), false, &[]);
+        super::single_byte_xor_scan(
+            &mut strings,
+            &data,
+            &ExtractOptions::new(4),
+            false,
+            &[],
+            &[],
+        );
         assert!(
             strings.iter().any(|s| s.value == "200.115.173.83"),
             "{strings:?}"
